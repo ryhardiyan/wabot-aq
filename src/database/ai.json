@@ -1,0 +1,19 @@
+{
+  "chats": {
+    "26594823413973@lid": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "hy",
+          "at": 1796201904593
+        },
+        {
+          "role": "assistant",
+          "content": "Hai! 👋 Saya siap membantu di VPS ini (`/root/wabot-aq`).\n\nMau saya cek dulu kondisi bot WhatsApp-nya (status PM2, log error terakhir, dsb), atau ada tugas lain yang ingin dikerjakan?\n\n[Agent by Toolwiz](https://ai.toolwiz.id)",
+          "at": 1796201904593
+        }
+      ],
+      "updatedAt": 1796201904593
+    }
+  }
+}
