@@ -1,12 +1,3 @@
-/**
- * @file Message serialization and processing utility
- * @module core/smsg
- * @description Serializes WhatsApp message objects, normalizes protocol messages,
- * and adds connection context for enhanced message handling.
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import { proto } from "@whiskeysockets/baileys";
 
 const SYM_PROCESSED = Symbol.for("smsg.processed");
@@ -24,8 +15,6 @@ export function smsg(sock, m) {
         m = M.create(m);
     }
 
-    // `proto.WebMessageInfo.create` membuang properti non-proto. Simpan petunjuk
-    // LID <-> PN (Baileys v7+: senderPn/participantAlt/remoteJidAlt) agar tidak hilang.
     const ALT_FIELDS = ["senderPn", "senderLid", "senderAlt", "participantAlt", "remoteJidAlt", "participantPn"];
     for (const field of ALT_FIELDS) {
         const value = original?.key?.[field] ?? original?.[field];

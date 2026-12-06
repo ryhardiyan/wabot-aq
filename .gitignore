@@ -3,3 +3,12 @@ node_modules/
 *.zip
 backups/
 .DS_Store
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Runtime database (sesi, user, statistik)
+src/database/*
+!src/database/.gitkeep

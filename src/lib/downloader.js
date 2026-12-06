@@ -1,10 +1,3 @@
-/**
- * @file Universal downloader core functions
- * @module lib/downloader
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 const TT = /(?<!\S)https?:\/\/(www\.)?(vm\.|vt\.|m\.)?tiktok\.com\/[^\s]+(?=\s|$)/gi;
 const IG = /https?:\/\/(www\.)?instagram\.com\/[^\s]+/gi;
 const MF = /(?<!\S)https?:\/\/(www\.)?mediafire\.com\/\S+(?=\s|$)/gi;
@@ -19,9 +12,6 @@ const SP = /https?:\/\/open\.spotify\.com\/[^\s]+/gi;
 const YT = /https?:\/\/(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[^\s]+/gi;
 const SF = /https?:\/\/sfile\.co\/[^\s]+/gi;
 
-/**
- * Extract URL dari text, return { type, url } atau null
- */
 export const ext = (txt) => {
     if (!txt) return null;
 
@@ -74,9 +64,6 @@ export const ext = (txt) => {
     return null;
 };
 
-/**
- * Download TikTok
- */
 export const tt = async (url) => {
     const res = await fetch(`https://tikwm.com/api/?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -90,9 +77,6 @@ export const tt = async (url) => {
     return { type: r.type, data: r.data };
 };
 
-/**
- * Download Instagram
- */
 export const ig = async (url) => {
     const res = await fetch(`https://api-faa.my.id/faa/igdl?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -106,9 +90,6 @@ export const ig = async (url) => {
     };
 };
 
-/**
- * Download Pinterest
- */
 export const pin = async (url) => {
     const res = await fetch(`https://api-faa.my.id/faa/pin-down?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -118,9 +99,6 @@ export const pin = async (url) => {
     return d.result.medias;
 };
 
-/**
- * Download Facebook
- */
 export const fb = async (url) => {
     const res = await fetch(`https://api-faa.my.id/faa/fbdownload?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -130,9 +108,6 @@ export const fb = async (url) => {
     return d.result.media;
 };
 
-/**
- * Download Twitter/X
- */
 export const tw = async (url) => {
     const res = await fetch(`https://api.nexray.web.id/downloader/twitter?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -142,9 +117,6 @@ export const tw = async (url) => {
     return { type: d.result.type, data: d.result.download_url };
 };
 
-/**
- * Download Videy
- */
 export const vd = async (url) => {
     const res = await fetch(`https://api.nexray.web.id/downloader/videy?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -154,9 +126,6 @@ export const vd = async (url) => {
     return d.result;
 };
 
-/**
- * Download MediaFire
- */
 export const mf = async (url) => {
     const res = await fetch(`https://api-faa.my.id/faa/mediafire?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -166,9 +135,6 @@ export const mf = async (url) => {
     return d.result;
 };
 
-/**
- * Download Threads
- */
 export const th = async (url) => {
     const res = await fetch(`https://api.nexray.web.id/downloader/threads?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -178,9 +144,6 @@ export const th = async (url) => {
     return d.result.media;
 };
 
-/**
- * Download Mega
- */
 export const mg = async (url) => {
     const res = await fetch(`https://api.nexray.web.id/downloader/mega?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -190,9 +153,6 @@ export const mg = async (url) => {
     return d.result;
 };
 
-/**
- * Download SoundCloud
- */
 export const sc = async (url) => {
     const res = await fetch(`https://api.nexray.web.id/downloader/soundcloud?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -202,9 +162,6 @@ export const sc = async (url) => {
     return d.result;
 };
 
-/**
- * Download Spotify
- */
 export const sp = async (url) => {
     const res = await fetch(`https://api.nexray.web.id/downloader/spotify?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -214,9 +171,6 @@ export const sp = async (url) => {
     return d.result;
 };
 
-/**
- * Download YouTube MP3
- */
 export const yt = async (url) => {
     const res = await fetch(`https://api.nexray.web.id/downloader/ytmp3?url=${encodeURIComponent(url)}`);
     const d = await res.json();
@@ -226,9 +180,6 @@ export const yt = async (url) => {
     return d.result;
 };
 
-/**
- * Download Sfile
- */
 export const sf = async (url) => {
     const res = await fetch(`https://api.nexray.web.id/downloader/sfile?url=${encodeURIComponent(url)}`);
     const d = await res.json();

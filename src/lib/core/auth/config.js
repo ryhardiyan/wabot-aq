@@ -1,12 +1,3 @@
-/**
- * @file Signal handler and database utilities for Liora bot
- * @module core/utils
- * @description Provides signal/process management, database configuration,
- * and validation utilities for graceful shutdown and resource management.
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import path from "path";
 
 export const DEFAULT_DB = path.join(process.cwd(), "src", "database", "database.json");
@@ -34,7 +25,6 @@ function exitHandler() {
         try {
             handler();
         } catch {
-            // Silent fail
         }
     }
 }
@@ -42,11 +32,11 @@ function exitHandler() {
 function fullExitHandler(signal) {
     exitHandler();
     const code = signal === "SIGINT" ? 130 : 143;
-    
+
     if (exitTimeout) {
         clearTimeout(exitTimeout);
     }
-    
+
     exitTimeout = setTimeout(() => process.exit(code), 500);
     exitTimeout.unref?.();
 }
@@ -60,14 +50,11 @@ export function initializeSignalHandlers() {
         process.once("SIGINT", () => fullExitHandler("SIGINT"));
         process.once("SIGTERM", () => fullExitHandler("SIGTERM"));
         process.on("uncaughtException", () => {
-            // Silent fail in production
         });
 
         process.on("unhandledRejection", () => {
-            // Silent fail in production
         });
     } catch {
-        // Silent fail
     }
 }
 

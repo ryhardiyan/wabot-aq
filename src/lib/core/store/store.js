@@ -1,11 +1,3 @@
-/**
- * @file Pure in-memory store untuk WhatsApp data synchronization
- * @module store
- * @description Ultra-lightweight memory store dengan optimal performance
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import { BufferJSON } from "@whiskeysockets/baileys";
 
 const TTL = {
@@ -22,7 +14,7 @@ class MemoryStore {
         this.data = new Map();
         this.lastAccess = new Map();
         this.expireAt = new Map();
-        
+
         setInterval(() => this._cleanup(), CLEANUP_INTERVAL);
         setTimeout(() => this._cleanup(), 60000);
     }
@@ -33,10 +25,10 @@ class MemoryStore {
         }
 
         const now = Date.now();
-        
+
         this.data.set(key, JSON.stringify(value, BufferJSON.replacer));
         this.lastAccess.set(key, now);
-        
+
         if (ttl > 0) {
             this.expireAt.set(key, now + ttl);
         }
@@ -53,7 +45,7 @@ class MemoryStore {
         }
 
         this.lastAccess.set(key, Date.now());
-        
+
         return JSON.parse(value, BufferJSON.reviver);
     }
 
@@ -65,7 +57,7 @@ class MemoryStore {
 
     _evictLRU() {
         const toEvict = Math.floor(MAX_ENTRIES * EVICT_PERCENTAGE);
-        
+
         const entries = [...this.lastAccess.entries()]
             .sort((a, b) => a[1] - b[1])
             .slice(0, toEvict);
@@ -107,7 +99,7 @@ export default function bind(sock) {
         sock.groupMetadata(id)
             .then(meta => {
                 if (!meta) return;
-                
+
                 const chat = sock.getChat(id) || { id };
                 chat.subject = meta.subject;
                 chat.metadata = meta;
@@ -121,7 +113,7 @@ export default function bind(sock) {
         if (!id || id === "status@broadcast") return;
 
         const isGroup = id.endsWith("@g.us");
-        
+
         setChat(id, {
             id,
             conversationTimestamp: chat.conversationTimestamp,

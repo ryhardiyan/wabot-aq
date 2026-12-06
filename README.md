@@ -32,7 +32,7 @@
 ---
 
 > [!IMPORTANT]
-> Repository ini **private**. File `.env` dan database sesi WhatsApp ikut disimpan di repository. Jangan pernah mengubah visibility menjadi public dan jangan membagikan isi `.env`, `database.json`, atau token apa pun kepada orang lain.
+> File `.env` dan database sesi WhatsApp **tidak** disimpan di repository (sudah diabaikan `.gitignore`). Gunakan `.env.example` sebagai template, lalu salin menjadi `.env` di server. Jangan pernah membagikan isi `.env`, `database.json`, atau token apa pun kepada orang lain.
 
 > [!WARNING]
 > Gunakan bot secara bijak. Spam, broadcast massal, scraping berlebihan, dan aktivitas yang melanggar ketentuan WhatsApp dapat menyebabkan nomor dibanned. Risiko penggunaan sepenuhnya menjadi tanggung jawab pemilik nomor.
@@ -378,9 +378,10 @@ npm ci
 
 ### 5️⃣ Konfigurasi `.env`
 
-File `.env` sudah tersedia di repository. Sesuaikan nilainya:
+Salin template `.env.example` menjadi `.env`, lalu sesuaikan nilainya:
 
 ```bash
+cp .env.example .env
 nano .env
 ```
 
@@ -443,7 +444,7 @@ Isi:
 
 ```ini
 [Unit]
-Description=Liora WhatsApp Bot
+Description=Luoyisse WhatsApp Bot
 After=network.target
 
 [Service]
@@ -506,6 +507,7 @@ npm install
 ### 4️⃣ Konfigurasi `.env`
 
 ```powershell
+Copy-Item .env.example .env
 notepad .env
 ```
 
@@ -545,8 +547,8 @@ Atau gunakan **NSSM** / **Task Scheduler** untuk menjalankan `node src/main.js` 
 | `PAIRING_NUMBER` | ✅ | `628xxxxxxxxxx` | Nomor WhatsApp bot, tanpa `+` |
 | `PAIRING_CODE` | ❌ | `LUOYISSE` | Kode kustom 8 karakter; kosongkan untuk acak |
 | `WATERMARK` | ❌ | `Luoyisse` | Watermark pesan |
-| `AUTHOR` | ❌ | `Rahardiyan` | Nama author bot |
-| `STICKPACK` | ❌ | `Liora` | Nama pack sticker |
+| `AUTHOR` | ❌ | `RyharDev` | Nama author bot |
+| `STICKPACK` | ❌ | `Luoyisse` | Nama pack sticker |
 | `STICKAUTH` | ❌ | `Luoyisse` | Author sticker |
 | `THUMBNAIL_URL` | ❌ | `https://...` | Thumbnail default |
 | `SELF` | ❌ | `false` | Mode self / hanya owner |
@@ -818,7 +820,7 @@ Perilaku:
 - Kalau tidak ada perubahan, bot membalas **up-to-date**
 
 > [!WARNING]
-> `/push` akan mengunggah `.env` dan database sesi WhatsApp ke repository. Pastikan repository tetap **private**.
+> `.env` dan database sesi WhatsApp sudah diabaikan `.gitignore`, jadi `/push` hanya mengunggah kode. Pastikan tetap tidak membagikan isi `.env` atau `database.json` secara manual.
 
 ---
 
@@ -861,7 +863,8 @@ wabot-aq/
 │   ├── config.js
 │   ├── handler.js
 │   └── main.js
-├── .env                              # Konfigurasi & secret
+├── .env                              # Konfigurasi lokal (diabaikan git)
+├── .env.example                      # Template konfigurasi
 ├── .gitignore
 ├── package.json
 ├── package-lock.json
@@ -1044,7 +1047,7 @@ sudo ufw status
 
 **License:** Apache-2.0
 
-**Author:** Rahardiyan
+**Author:** RyharDev
 
 **Repository:** [ryhardiyan/wabot-aq](https://github.com/ryhardiyan/wabot-aq)
 

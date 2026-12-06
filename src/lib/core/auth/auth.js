@@ -1,11 +1,3 @@
-/**
- * @file JSON-based authentication state management for Baileys
- * @module auth/json-auth
- * @description Authentication state persistence with JSON file storage (`database.json`)
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import { initAuthCreds, makeCacheableSignalKeyStore } from "@whiskeysockets/baileys";
 import db from "./core.js";
 

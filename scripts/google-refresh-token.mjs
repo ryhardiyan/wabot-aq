@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * @file Ambil GOOGLE_REFRESH_TOKEN dari OAuth Client (credentials.json)
- * @description Menjalankan alur OAuth2 "installed app" dan mencetak refresh token
- * yang siap ditempel ke .env bot.
- *
- * Pemakaian:
- *   node scripts/google-refresh-token.mjs                 # mode server lokal (port 8080)
- *   node scripts/google-refresh-token.mjs --port 3000
- *   node scripts/google-refresh-token.mjs --manual        # kalau browser & script beda perangkat
- *   node scripts/google-refresh-token.mjs --client-json ./credentials.json
- *   node scripts/google-refresh-token.mjs --write-env     # langsung tulis ke .env
- *
- * Tanpa --client-json, script mencari credentials.json / client_secret*.json
- * di folder kerja, atau memakai GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET dari .env.
- */
-
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,10 +20,6 @@ const WRITE_ENV = hasFlag("write-env");
 const PORT = Number(getArg("port", "8080"));
 const REDIRECT_URI = `http://localhost:${PORT}`;
 
-/**
- * Baca client id/secret dari file JSON, .env, atau argumen
- * @returns {{ clientId: string, clientSecret: string }}
- */
 function loadClient() {
     const explicit = getArg("client-json");
     const candidates = explicit
@@ -61,7 +41,6 @@ function loadClient() {
                 return { clientId: conf.client_id, clientSecret: conf.client_secret, source: file };
             }
         } catch {
-            // lanjut ke sumber berikutnya
         }
     }
 
@@ -69,7 +48,6 @@ function loadClient() {
     const envSecret = process.env.GOOGLE_CLIENT_SECRET || "";
     if (envId && envSecret) return { clientId: envId, clientSecret: envSecret, source: ".env" };
 
-    // Fallback: baca langsung file .env (script tidak memuat dotenv)
     try {
         if (fs.existsSync(".env")) {
             const env = {};
@@ -84,7 +62,6 @@ function loadClient() {
             }
         }
     } catch {
-        // abaikan
     }
 
     throw new Error(
@@ -93,12 +70,6 @@ function loadClient() {
     );
 }
 
-/**
- * Tukar authorization code menjadi refresh token
- * @param {{ clientId: string, clientSecret: string }} client
- * @param {string} code
- * @returns {Promise<Object>}
- */
 async function exchangeCode(client, code) {
     const res = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
@@ -120,11 +91,6 @@ async function exchangeCode(client, code) {
     return data;
 }
 
-/**
- * Uji token dengan memanggil Google People API
- * @param {string} accessToken
- * @returns {Promise<string>} ringkasan hasil
- */
 async function verifyToken(accessToken) {
     const res = await fetch(
         "https://people.googleapis.com/v1/people/me/connections?pageSize=1&personFields=names",
@@ -137,10 +103,6 @@ async function verifyToken(accessToken) {
     return `People API OK — ${total} kontak terbaca${sample ? ` (contoh: ${sample})` : ""}`;
 }
 
-/**
- * Tulis nilai ke .env (ganti baris yang ada, tambahkan jika belum ada)
- * @param {Record<string,string>} values
- */
 function writeEnv(values) {
     const envPath = path.resolve(".env");
     let content = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf-8") : "";
@@ -157,11 +119,6 @@ function writeEnv(values) {
     console.log(`\n✅ Ditulis ke ${envPath}`);
 }
 
-/**
- * Jalankan server callback lokal dan tunggu authorization code
- * @param {string} authUrl
- * @returns {Promise<string>}
- */
 function waitForCallback(authUrl) {
     return new Promise((resolve, reject) => {
         const server = http.createServer((req, res) => {
@@ -221,9 +178,6 @@ function waitForCallback(authUrl) {
     });
 }
 
-/**
- * Mode --verify: tukar refresh token di .env menjadi access token lalu uji People API
- */
 async function verifyOnly() {
     const client = loadClient();
 

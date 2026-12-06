@@ -5,7 +5,7 @@
  * @author Naruya Izumi
  */
 
-import { sticker } from "#lib/sticker.js";
+import { sticker, DEFAULT_MAX_DURATION } from "#lib/sticker.js";
 
 let handler = async (m, { sock, args, usedPrefix, command }) => {
     try {
@@ -27,13 +27,15 @@ let handler = async (m, { sock, args, usedPrefix, command }) => {
 
         let packName = global.config.stickpack;
         let authorName = global.config.stickauth;
+        let custom = false;
 
-        const allArgs = args.join(" ");
+        const allArgs = args.join(" ").trim();
 
         if (allArgs.includes("|")) {
             const i = allArgs.indexOf("|");
-            packName = allArgs.slice(0, i).trim();
-            authorName = allArgs.slice(i + 1).trim();
+            packName = allArgs.slice(0, i).trim() || packName;
+            authorName = allArgs.slice(i + 1).trim() || authorName;
+            custom = true;
         }
 
         let buf;
@@ -51,31 +53,20 @@ let handler = async (m, { sock, args, usedPrefix, command }) => {
                 : null;
         }
 
-        if (!buf) throw new Error("Empty buffer");
+        if (!buf?.length) throw new Error("Empty buffer");
 
-        const opt = {
-            quality: 90,
-            fps: 30,
-            maxDuration: 10,
-            packName,
-            authorName,
-            emojis: [],
-        };
-
-        let stc = await sticker(buf, opt);
-        let step = 0;
-
-        while (stc.length > 1024 * 1024 && step < 4) {
-            step++;
-            opt.quality = Math.max(50, opt.quality - 10);
-            if (step >= 2) opt.fps = Math.max(8, opt.fps - 2);
-            stc = await sticker(buf, opt);
-        }
+        const stc = await sticker(buf, {
+            maxDuration: DEFAULT_MAX_DURATION,
+            // Sticker yang dikirim ulang tetap memakai watermark aslinya,
+            // kecuali user menulis "pack|author" sendiri.
+            packname: custom ? packName : undefined,
+            author: custom ? authorName : undefined,
+        });
 
         await sock.sendMessage(m.chat, { sticker: stc }, { quoted: m });
         m.reply(`Merasa terbantu dengan bot ini?\n\nDukung kami untuk terus berkembang dan menjaga server tetap selalu aktif\nhttps://payment.lumiskin.lol\n\nTerimakasih ❤️`)
     } catch (e) {
-        sock.logger.error(e);
+        sock.logger?.error?.(e);
         m.reply(`Error: ${e.message}`);
     } finally {
         await global.loading(m, sock, true);
@@ -86,7 +77,7 @@ let handler = async (m, { sock, args, usedPrefix, command }) => {
  * URL checker
  */
 const isUrl = (txt) =>
-    /^https?:\/\/.+\.(jpe?g|png|gif|mp4|webm|mkv|mov)$/i.test(txt);
+    /^https?:\/\/.+\.(jpe?g|png|gif|mp4|webm|mkv|mov|webp)$/i.test(txt);
 
 handler.help = ["sticker"];
 handler.tags = ["maker"];

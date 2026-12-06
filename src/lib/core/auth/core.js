@@ -1,11 +1,3 @@
-/**
- * @file JSON-based authentication database for Baileys
- * @module database/auth
- * @description JSON file storage system for WhatsApp session persistence (`database.json`)
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 import { BufferJSON } from "@whiskeysockets/baileys";

@@ -1,12 +1,3 @@
-/**
- * @file Socket wrapper and connection management for Liora bot
- * @module core/socket
- * @description Enhanced WhatsApp WebSocket wrapper with message queueing,
- * connection utilities, and message processing pipeline.
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import bind from "./store/store.js";
 import { mods } from "./mod.js";
 import { bindLidResolver } from "../lidResolver.js";
@@ -67,7 +58,7 @@ class MessageQueue {
 
 const messageQueue = new MessageQueue();
 
-export function naruyaizumi(connectionOptions) {
+export function createSocket(connectionOptions) {
     const sock = makeWASocket(connectionOptions);
 
     bind(sock);
@@ -85,7 +76,6 @@ export function naruyaizumi(connectionOptions) {
             const chat = await sock.getChat(jid);
             ephemeral = chat?.metadata?.ephemeralDuration || chat?.ephemeralDuration || false;
         } catch {
-            // Silent fail
         }
 
         text = typeof text === "string" ? text.trim() : String(text || "");
@@ -211,7 +201,6 @@ export function naruyaizumi(connectionOptions) {
                             chatData.subject = md.subject;
                             chatData.metadata = md;
                         } catch {
-                            // Silent fail
                         }
                     }
 
@@ -259,7 +248,6 @@ export function naruyaizumi(connectionOptions) {
                                     await sock.setChat(qChat, qm);
                                 }
                             } catch {
-                                // Silent fail
                             }
                         }
                     }
@@ -280,7 +268,6 @@ export function naruyaizumi(connectionOptions) {
                                 sChat.name = message.pushName || sChat.name || "";
                                 await sock.setChat(s, sChat);
                             } catch {
-                                // Silent fail
                             }
                         }
                     }
@@ -329,7 +316,6 @@ export function naruyaizumi(connectionOptions) {
 
                     await sock.setChat(chat, chatData);
                 } catch {
-                    // Silent fail
                 }
             });
         });
@@ -341,4 +327,3 @@ export function naruyaizumi(connectionOptions) {
 
     return sock;
 }
-

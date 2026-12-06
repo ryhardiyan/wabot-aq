@@ -1,10 +1,3 @@
-/**
- * @file User Database Manager
- * @module lib/userDb
- * @description Manages user records, registration status, join timestamps, and JID/LID mapping to avoid duplicate entries.
- * @license Apache-2.0
- */
-
 import fs from "node:fs";
 import path from "node:path";
 import moment from "moment-timezone";
@@ -15,16 +8,13 @@ const DB_PATH = path.resolve("./src/database/users.json");
 class UserDatabase {
     constructor() {
         this.data = {
-            users: {},   // Keyed by primary ID (e.g., "6282323780821")
-            jidMap: {},  // Maps JID -> primary ID
-            lidMap: {},  // Maps LID -> primary ID
+            users: {},
+            jidMap: {},
+            lidMap: {},
         };
         this.load();
     }
 
-    /**
-     * Load database from file
-     */
     load() {
         try {
             if (fs.existsSync(DB_PATH)) {
@@ -43,9 +33,6 @@ class UserDatabase {
         }
     }
 
-    /**
-     * Save database to file
-     */
     save() {
         try {
             const dir = path.dirname(DB_PATH);
@@ -58,12 +45,6 @@ class UserDatabase {
         }
     }
 
-    /**
-     * Clean/normalize phone numbers or identifiers
-     * Converts "08..." -> "628..."
-     * @param {string} input
-     * @returns {string}
-     */
     cleanNumber(input) {
         if (!input) return "";
         let str = String(input).trim().split("@")[0].split(":")[0];
@@ -78,12 +59,6 @@ class UserDatabase {
         return str;
     }
 
-    /**
-     * Resolve sender JID or LID or extra parameters to primary User ID
-     * @param {string} sender
-     * @param {Object} [extra]
-     * @returns {string}
-     */
     resolveId(sender, extra = {}) {
         if (!sender) return "";
         const clean = String(sender).trim();
@@ -104,7 +79,6 @@ class UserDatabase {
             if (this.data.lidMap[cRaw]) return this.data.lidMap[cRaw];
         }
 
-        // Gunakan pemetaan LID <-> PN yang sudah diketahui (jangan pernah menganggap LID sebagai nomor)
         const mappedPn = lidResolver.resolvePhone(extra.jid || extra.lid || clean);
         if (mappedPn) return this.cleanNumber(mappedPn);
 
@@ -115,12 +89,6 @@ class UserDatabase {
         return this.cleanNumber(rawId);
     }
 
-    /**
-     * Gabungkan record lama yang tersimpan dengan LID menjadi record berbasis nomor (PN)
-     * @param {string} lid
-     * @param {string} pn
-     * @returns {Object|null} User record setelah digabung
-     */
     linkLidToPn(lid, pn) {
         const lidId = this.cleanNumber(lid);
         const pnId = this.cleanNumber(pn);
@@ -162,12 +130,6 @@ class UserDatabase {
         return target;
     }
 
-    /**
-     * Get or auto-create a user record in DB
-     * @param {string} sender - JID or LID of user
-     * @param {Object} [extra] - Additional context like pushName, jid, lid
-     * @returns {Object} User record
-     */
     getUser(sender, extra = {}) {
         if (!sender) return null;
 
@@ -179,7 +141,6 @@ class UserDatabase {
             pnJid = lidResolver.toPnJid(senderStr);
         }
 
-        // Lengkapi pasangan LID <-> PN dari cache pemetaan bila memungkinkan
         if (!pnJid && lidJid) pnJid = lidResolver.getPnForLid(lidJid) || "";
         if (!lidJid && pnJid) lidJid = lidResolver.getLidForPn(pnJid) || "";
 
@@ -220,14 +181,12 @@ class UserDatabase {
             this.data.users[primaryId] = user;
         }
 
-        // Jangan biarkan LID tersimpan sebagai "nomor telepon"
         if (phone && user.phone !== phone) user.phone = phone;
         if (!phone && user.phone) {
             const lidDigits = user.lid ? this.cleanNumber(user.lid) : "";
             if (lidDigits && user.phone === lidDigits) user.phone = "";
         }
 
-        // Link JID and LID to prevent double entries in DB
         if (isJid || pnJid) {
             const jidKey = pnJid || senderStr;
             const jidRaw = jidKey.split("@")[0].split(":")[0];
@@ -252,12 +211,6 @@ class UserDatabase {
         return user;
     }
 
-    /**
-     * Update user details
-     * @param {string} sender
-     * @param {Object} updates
-     * @returns {Object|null}
-     */
     updateUser(sender, updates = {}) {
         const user = this.getUser(sender);
         if (!user) return null;
@@ -268,20 +221,11 @@ class UserDatabase {
         return user;
     }
 
-    /**
-     * Check if user is registered
-     * @param {string} sender
-     * @returns {boolean}
-     */
     isRegistered(sender) {
         const user = this.getUser(sender);
         return user ? !!user.registered : false;
     }
 
-    /**
-     * List all users
-     * @returns {Array<Object>}
-     */
     getAllUsers() {
         return Object.values(this.data.users);
     }

@@ -46,7 +46,7 @@ let handler = async (m, { sock, text, args, usedPrefix, command }) => {
             const username = args.slice(1).join(" ").trim();
             if (!username) {
                 return m.reply(
-                    `Please provide a TikTok username.\n\nExample: ${usedPrefix + command} -tt naruyaizumi`
+                    `Please provide a TikTok username.\n\nExample: ${usedPrefix + command} -tt example`
                     );
             }
             return await tiktokStalk(m, sock, username);

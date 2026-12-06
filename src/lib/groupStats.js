@@ -1,11 +1,3 @@
-/**
- * @file Group chat statistics store
- * @module lib/groupStats
- * @description Menyimpan statistik chat per grup (total pesan, top pengirim,
- * aktivitas harian) ke file JSON: src/database/group-stats.json.
- * @license Apache-2.0
- */
-
 import fs from "node:fs";
 import path from "node:path";
 import moment from "moment-timezone";
@@ -71,12 +63,6 @@ class GroupStats {
         return group;
     }
 
-    /**
-     * Catat satu pesan masuk.
-     * @param {string} groupJid
-     * @param {{id?:string,name?:string,jid?:string,lid?:string}} user
-     * @param {{name?:string,jid?:string,lid?:string,timestamp?:number}} [meta]
-     */
     record(groupJid, user, meta = {}) {
         if (!groupJid || !groupJid.endsWith("@g.us")) return;
         const userId = String(user?.id || meta.jid || "").trim();
@@ -110,7 +96,6 @@ class GroupStats {
         group.users[userId] = entry;
         group.daily[date] = (group.daily[date] || 0) + 1;
 
-        // Buang data harian yang terlalu lama agar file tidak terus membesar.
         const cutoff = moment(now).tz(TZ).subtract(MAX_DAYS, "days").format("YYYY-MM-DD");
         for (const key of Object.keys(group.daily)) {
             if (key < cutoff) delete group.daily[key];
@@ -123,11 +108,6 @@ class GroupStats {
         return this.data.groups[groupJid] || null;
     }
 
-    /**
-     * Daftar pengirim teratas di satu grup.
-     * @param {string} groupJid
-     * @param {number} [limit]
-     */
     top(groupJid, limit = 5) {
         const group = this.get(groupJid);
         if (!group) return [];
@@ -144,12 +124,6 @@ class GroupStats {
         return Object.values(group.users || {}).filter((u) => (u.count || 0) > 0).length;
     }
 
-    /**
-     * Aktivitas 7 hari terakhir, urut dari paling lama ke hari ini.
-     * @param {string} groupJid
-     * @param {number} [days]
-     * @returns {{labels:string[], values:number[]}}
-     */
     activity(groupJid, days = 7) {
         const group = this.get(groupJid);
         const daily = group?.daily || {};

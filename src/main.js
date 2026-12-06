@@ -1,12 +1,3 @@
-/**
- * @file Liora bot core entry point and lifecycle manager
- * @module main
- * @description Main initialization file for Liora WhatsApp bot - handles
- * authentication, connection management, plugin loading, and graceful shutdown.
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import "./config.js";
 import { serialize } from "#core/message.js";
 import { useSQLiteAuthState } from "#auth";
@@ -25,7 +16,7 @@ import {
     reloadAllPlugins,
     reloadSinglePlugin,
 } from "#core/connection.js";
-import { naruyaizumi } from "#core/socket.js";
+import { createSocket } from "#core/socket.js";
 
 const getPairNum = () => global.config.pairingNumber;
 const getPairCode = () => global.config.pairingCode;
@@ -162,9 +153,6 @@ const logger = () => {
         error: (...args) => {
             if (!should("error")) return;
 
-            // Baileys kadang gagal menyelesaikan query awal (init queries)
-            // karena jaringan lambat. Ini non-fatal dan otomatis di-retry,
-            // jadi jangan kotori log dengan error yang tidak mengganggu bot.
             const text = args
                 .map((arg) =>
                     typeof arg === "object" && arg !== null
@@ -198,15 +186,11 @@ const logger = () => {
 };
 
 async function resolveWaVersion() {
-    // WhatsApp rejects stale Web client versions (405 Connection Failure).
-    // Prefer the live version served by web.whatsapp.com, then fall back
-    // to the version from the Baileys repository.
     for (const fetchVersion of [fetchLatestWaWebVersion, fetchLatestBaileysVersion]) {
         try {
             const result = await fetchVersion();
             if (result?.version?.length) return result.version;
         } catch {
-            // Try the next source
         }
     }
     return undefined;
@@ -215,8 +199,6 @@ async function resolveWaVersion() {
 async function pair(sock) {
     if (sock.authState?.creds?.registered) return;
 
-    // Only request one pairing code per process so reconnects do not
-    // invalidate the code that is currently being entered on the phone.
     global.__pairingState ??= { issued: false, pending: false };
     if (global.__pairingState.issued || global.__pairingState.pending) return;
 
@@ -243,15 +225,13 @@ async function pair(sock) {
         global.logger.info(`Pair code: ${code}`);
         global.__pairingState.issued = true;
     } catch (e) {
-        // The next QR event will retry; requesting before the server is
-        // ready makes WhatsApp terminate the connection (428).
         global.logger.error({ error: e }, "Pair error");
     } finally {
         global.__pairingState.pending = false;
     }
 }
 
-async function LIORA() {
+async function startBot() {
     auth = useSQLiteAuthState();
     const { state, saveCreds } = auth;
 
@@ -291,15 +271,11 @@ async function LIORA() {
     const src = dirname(file);
     const plugDir = join(src, "./plugins");
 
-    // Load plugin dulu, baru buka koneksi WhatsApp. Ini mencegah handshake
-    // websocket keburu timeout (408) saat event loop sibuk memuat 50 plugin.
     await loadPlugins(plugDir);
 
-    global.sock = naruyaizumi(opt);
+    global.sock = createSocket(opt);
     global.sock.isInit = false;
 
-    // The pairing code is requested when the first QR event arrives:
-    // WhatsApp closes the socket (428) if we ask before the server is ready.
     global.__pairHandler = pair;
     if (!state.creds.registered && getPairNum()) {
         global.sock.ev.on("connection.update", (update) => {
@@ -389,7 +365,7 @@ process.on("unhandledRejection", async (e) => {
     process.exit(1);
 });
 
-LIORA().catch(async (e) => {
+startBot().catch(async (e) => {
     global.logger.fatal({ error: e }, "Fatal");
     await shutdown("fatal");
     process.exit(1);

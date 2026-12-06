@@ -1,17 +1,6 @@
-/**
- * @file Google Contacts API Service
- * @module lib/googleContacts
- * @description Integrates with Google People API v1 to automatically save & verify user contacts.
- * @license Apache-2.0
- */
-
 import axios from "axios";
 
 export class GoogleContactsService {
-    /**
-     * Check if Google Contacts credentials are valid in process.env
-     * @returns {boolean}
-     */
     hasCredentials() {
         const id = process.env.GOOGLE_CLIENT_ID || "";
         const secret = process.env.GOOGLE_CLIENT_SECRET || "";
@@ -25,10 +14,6 @@ export class GoogleContactsService {
         );
     }
 
-    /**
-     * Obtain access token using Refresh Token via OAuth2
-     * @returns {Promise<string>} access_token
-     */
     async getAccessToken() {
         if (!this.hasCredentials()) {
             throw new Error(
@@ -71,12 +56,6 @@ export class GoogleContactsService {
         }
     }
 
-    /**
-     * Create / Save contact in Google Contacts
-     * @param {string} name - Contact display name
-     * @param {string} phone - Phone number
-     * @returns {Promise<Object>} Created contact data
-     */
     async createContact(name, phone) {
         const token = await this.getAccessToken();
         const formattedPhone = phone.startsWith("+") ? phone : `+${phone}`;
@@ -115,11 +94,6 @@ export class GoogleContactsService {
         }
     }
 
-    /**
-     * Search contacts in Google Contacts
-     * @param {string} query - Phone or name
-     * @returns {Promise<Array>} Array of contact results
-     */
     async searchContact(query) {
         const token = await this.getAccessToken();
 
@@ -144,17 +118,9 @@ export class GoogleContactsService {
         }
     }
 
-    /**
-     * Save back user contact and verify that data matches
-     * @param {string} name
-     * @param {string} phone
-     * @returns {Promise<Object>}
-     */
     async verifyAndSaveContact(name, phone) {
-        // Step 1: Save contact to Google Contacts
         const createdContact = await this.createContact(name, phone);
 
-        // Step 2: Search back contact to verify data matches
         let verified = false;
         try {
             const results = await this.searchContact(phone);

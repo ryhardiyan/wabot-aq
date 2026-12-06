@@ -1,14 +1,6 @@
-/**
- * @file Plugin manager and connection lifecycle handler
- * @module core/connection
- * @description Simplified plugin system and connection management
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import { readdir, stat } from "node:fs/promises";
 import { join, relative, normalize } from "node:path";
-import { naruyaizumi } from "./socket.js";
+import { createSocket } from "./socket.js";
 import { DisconnectReason } from "@whiskeysockets/baileys";
 
 export async function getAllPlugins(dir) {
@@ -30,11 +22,9 @@ export async function getAllPlugins(dir) {
                     results.push(filepath);
                 }
             } catch {
-                // Silent fail
             }
         }
     } catch {
-        // Silent fail
     }
 
     return results;
@@ -49,7 +39,6 @@ export async function loadPlugins(pluginFolder) {
             try {
                 await plugin.cleanup();
             } catch {
-                // Silent fail
             }
         }
     }
@@ -130,7 +119,6 @@ export class EventManager {
                 try {
                     sock.ev.off(event, handler);
                 } catch {
-                    // Silent fail
                 }
             }
             this.clear();
@@ -151,7 +139,6 @@ export class EventManager {
                     eventManager.setHandler(handler);
                 }
             } catch {
-                // Silent fail
             }
 
             if (!handler) return false;
@@ -163,7 +150,6 @@ export class EventManager {
                             try {
                                 global.sock.ev.off(eventName, handler);
                             } catch {
-                                // Silent fail
                             }
                         }
                         global.sock.ev.removeAllListeners();
@@ -181,10 +167,9 @@ export class EventManager {
                         global.gc();
                     }
                 } catch {
-                    // Silent fail
                 }
 
-                global.sock = naruyaizumi(connectionOptions);
+                global.sock = createSocket(connectionOptions);
                 eventManager.isInit = true;
             }
 
@@ -223,7 +208,6 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection,
             try {
                 global.timestamp.lastTick = Date.now();
             } catch {
-                // Silent fail
             }
         }, 45_000);
     };
@@ -313,8 +297,6 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection,
 
     if (isNewLogin) global.sock.isInit = true;
 
-    // Request the pairing code on the first QR event: at that point the
-    // server is ready and the socket stays open for the code exchange.
     if (
         qr &&
         !this?.authState?.creds?.registered &&
@@ -407,7 +389,6 @@ export async function reloadSinglePlugin(filepath, pluginFolder) {
             try {
                 await oldPlugin.cleanup();
             } catch {
-                // Silent fail
             }
         }
 

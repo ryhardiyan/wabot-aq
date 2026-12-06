@@ -1,12 +1,3 @@
-/**
- * @file WhatsApp message handler and command processor
- * @module core/handler
- * @description Main command handler for Liora bot - processes incoming messages,
- * validates permissions, executes plugins, and manages command routing.
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import { smsg } from "#core/smsg.js";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -148,7 +139,6 @@ async function printMessage(
         console.log(`${C.cyan}📄 Message${C.reset} : ${C.bold}${C.white}${content}${C.reset}`);
         console.log(`${C.blue}${"=".repeat(50)}${C.reset}`);
     } catch {
-        // Silent fail
     }
 }
 
@@ -164,7 +154,6 @@ export async function handler(chatUpdate) {
         const m = smsg(this, messages[messages.length - 1]);
         if (!m || m.isBaileys) return;
 
-        // Prevent bot from responding to its own messages / self number
         const botJid = this.user?.id ? (this.decodeJid ? this.decodeJid(this.user.id) : this.user.id) : "";
         const botLid = this.user?.lid ? (this.decodeJid ? this.decodeJid(this.user.lid) : this.user.lid) : "";
         const senderJid = m.sender ? (this.decodeJid ? this.decodeJid(m.sender) : m.sender) : "";
@@ -177,7 +166,6 @@ export async function handler(chatUpdate) {
 
         const rawSenderId = m.sender ? m.sender.split("@")[0].split(":")[0] : "";
 
-        // Identitas pengirim: LID (angka acak) TIDAK boleh dianggap sebagai nomor telepon.
         const identity = lidResolver.resolveSender(m);
         const lidNum = identity.lid ? identity.lid.split("@")[0] : "";
         const cleanSenderNum = userDb.cleanNumber(identity.pn || m.sender);
@@ -189,7 +177,6 @@ export async function handler(chatUpdate) {
             regOwners.includes(cleanSenderNum) ||
             regOwners.includes(primaryId);
 
-        // Auto-save user to DB (creates user record if new, links JID and LID to avoid duplicate entries)
         const dbUser = userDb.getUser(m.sender, {
             pushName: m.pushName || m.name,
             jid: identity.pn || (m.sender?.endsWith("@s.whatsapp.net") ? m.sender : undefined),
@@ -204,7 +191,6 @@ export async function handler(chatUpdate) {
             return;
         }
 
-        // Rekam statistik chat per grup untuk fitur .statsgc
         if (m.isGroup && dbUser) {
             groupStats.record(m.chat, dbUser, {
                 name: m.pushName || dbUser.name,
@@ -215,31 +201,6 @@ export async function handler(chatUpdate) {
                     Date.now(),
             });
         }
-/*
-Jika pesan ini bukan (!) 
-dari nomor bot itu sendiri (m.fromMe)
-dan (&&) 
-bot sedang diatur dalam mode private (global.config.self)
-dan (&&) 
-pengirimnya bukan (!) 
-salah satu owner (!isOwner) 
-maka abaikan pesan ini jangan direspons (return) 
-> 
-Mari kita bedah artinya per bagian agar lebih mudah dipahami:
- * **!m.fromMe** : Artinya *"Bukan dari saya (nomor bot)"*. Tanda seru (!) berarti "bukan" atau "tidak".
- * **global.config.self** : Artinya mengecek apakah di konfigurasi/.env kamu diatur SELF=true.
- * **!isOwner** : Artinya *"Pengirimnya bukan Owner"*.
- * **&&** : Artinya *"DAN"*. Semua kondisi di kiri dan kanannya **harus terpenuhi bersamaan** agar perintah return (berhenti) dijalankan.
-### Bagaimana efeknya di dalam bot?
-Efek dari kode ini tergantung pada setelan .env kamu:
-#### 1. Jika di .env diset SELF=true (Mode Privat)
-Maka baris kode ini akan aktif dan menyaring siapa saja yang chat:
- * Jika **orang lain/user biasa** yang chat: Karena mereka *bukan bot* (!m.fromMe bernilai benar) dan mereka *bukan owner* (!isOwner bernilai benar), maka bot akan **berhenti (return)** dan mencuekin mereka.
- * Jika **Owner** yang chat: Karena mereka Owner (!isOwner bernilai salah), bot **tidak akan berhenti** dan akan merespons chat-nya.
-#### 2. Jika di .env diset SELF=false (Mode Publik)
-Maka kondisi global.config.self bernilai salah (false). Karena menggunakan logika && (DAN), jika ada satu saja yang salah, maka seluruh rangkaian if tersebut dianggap gagal.
- * **Efeknya:** Bot akan melewati perintah return ini begitu saja. Artinya, **semua orang (Public) bisa mengakses dan menggunakan bot kamu dengan normal.**
-*/
 
         let groupMetadata = {};
         let participants = [];
@@ -300,7 +261,6 @@ Maka kondisi global.config.self bernilai salah (false). Karena menggunakan logik
 
                 m.plugin = name;
 
-                // Check registration status for non-owners
                 if (dbUser && !dbUser.registered && !isOwner) {
                     const allowedCmds = ["register", "reg", "daftar", "vcard", "cekreg"];
                     if (!allowedCmds.includes(command)) {
@@ -398,6 +358,5 @@ Maka kondisi global.config.self bernilai salah (false). Karena menggunakan logik
 
         await safe(() => printMessage(m, this));
     } catch {
-        // Silent fail
     }
 }

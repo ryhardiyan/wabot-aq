@@ -1,10 +1,3 @@
-/**
- * @file Multi-provider file uploader module
- * @module lib/uploader
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import { fileTypeFromBuffer } from "file-type";
 
 const HEADERS = {

@@ -21,31 +21,8 @@ try {
         }
     }
 } catch {
-    // Silent fail
 }
 
-/**
- * @file Configuration and initialization module
- * @module config
- * @description Core configuration manager and utility functions
- * for Liora bot with environment-based configuration.
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
-/**
- * Validates and sanitizes URLs for security
- * @private
- * @function sanitizeUrl
- * @param {string} url - URL to sanitize
- * @param {string} fallback - Fallback URL if validation fails
- * @returns {string} Sanitized URL or fallback
- *
- * @security
- * - Requires HTTPS protocol
- * - Validates URL format
- * - Returns fallback on invalid URLs
- */
 const sanitizeUrl = (url, fallback) => {
     try {
         if (!url) return fallback;
@@ -57,12 +34,6 @@ const sanitizeUrl = (url, fallback) => {
     }
 };
 
-/**
- * Generates a secure pairing code for WhatsApp authentication
- * @private
- * @function generatePairingCode
- * @returns {string} 8-character alphanumeric code
- */
 const generatePairingCode = () => {
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     let code = "";
@@ -72,14 +43,6 @@ const generatePairingCode = () => {
     return code;
 };
 
-/**
- * Parses boolean values from various formats
- * @private
- * @function parseBoolean
- * @param {*} value - Value to parse
- * @param {boolean} defaultValue - Default value if parsing fails
- * @returns {boolean} Parsed boolean value
- */
 const parseBoolean = (value, defaultValue) => {
     if (value === undefined || value === null) return defaultValue;
     if (typeof value === "boolean") return value;
@@ -91,30 +54,12 @@ const parseBoolean = (value, defaultValue) => {
     return defaultValue;
 };
 
-/**
- * Initializes the logging system with configurable levels and formats
- * @private
- * @function initializeLogger
- * @returns {Object} Logger instance with methods for all log levels
- *
- * @features
- * - Environment-controlled log levels (LOG_LEVEL)
- * - Pretty printing vs JSON output (LOG_PRETTY)
- * - Structured logging with object support
- * - Colored terminal output (when pretty=true)
- * - Child logger creation with context bindings
- */
 const initializeLogger = () => {
     if (globalThis.logger) return globalThis.logger;
 
     const logLevel = (process.env.LOG_LEVEL || "info").toLowerCase();
     const usePretty = parseBoolean(process.env.LOG_PRETTY, true);
 
-    /**
-     * Log level numeric values (Syslog compatible)
-     * @private
-     * @constant {Object}
-     */
     const LEVEL_NUMBERS = {
         fatal: 60,
         error: 50,
@@ -124,11 +69,6 @@ const initializeLogger = () => {
         trace: 10,
     };
 
-    /**
-     * ANSI color codes for terminal output
-     * @private
-     * @constant {Object}
-     */
     const COLORS = {
         reset: "\x1b[0m",
         bright: "\x1b[1m",
@@ -141,11 +81,6 @@ const initializeLogger = () => {
         magenta: "\x1b[35m",
     };
 
-    /**
-     * Color mapping for log levels
-     * @private
-     * @constant {Object}
-     */
     const LEVEL_COLORS = {
         fatal: `${COLORS.bright}${COLORS.red}`,
         error: COLORS.red,
@@ -155,11 +90,6 @@ const initializeLogger = () => {
         trace: COLORS.gray,
     };
 
-    /**
-     * Display names for log levels
-     * @private
-     * @constant {Object}
-     */
     const LEVEL_NAMES = {
         fatal: "FATAL",
         error: "ERROR",
@@ -169,29 +99,14 @@ const initializeLogger = () => {
         trace: "TRACE",
     };
 
-    // Determine current log level threshold
     const currentLevelNumber =
         logLevel === "silent" ? 100 : LEVEL_NUMBERS[logLevel] || LEVEL_NUMBERS.info;
 
-    /**
-     * Formats current time for log prefix
-     * @private
-     * @function formatTime
-     * @returns {string} Formatted time string
-     */
     const formatTime = () => {
         const now = new Date();
         return now.toTimeString().slice(0, 5);
     };
 
-    /**
-     * Formats object for pretty printing
-     * @private
-     * @function formatObject
-     * @param {Object} obj - Object to format
-     * @param {string} indent - Indentation string
-     * @returns {string} Formatted object string
-     */
     const formatObject = (obj, indent = "    ") => {
         const lines = [];
         for (const [key, value] of Object.entries(obj)) {
@@ -212,14 +127,6 @@ const initializeLogger = () => {
         return lines.join("\n");
     };
 
-    /**
-     * Formats log message in pretty (human-readable) style
-     * @private
-     * @function formatPretty
-     * @param {string} level - Log level
-     * @param {Array} args - Log arguments
-     * @returns {string} Formatted log string
-     */
     const formatPretty = (level, args) => {
         const timeStr = `${COLORS.gray}[${formatTime()}]${COLORS.reset}`;
         const levelColor = LEVEL_COLORS[level] || COLORS.reset;
@@ -231,7 +138,6 @@ const initializeLogger = () => {
         const strings = [];
         let object = null;
 
-        // Separate string arguments from object arguments
         for (const arg of args) {
             if (typeof arg === "object" && arg !== null && !(arg instanceof Error)) {
                 object = arg;
@@ -242,7 +148,6 @@ const initializeLogger = () => {
 
         message = strings.join(" ");
 
-        // Add object details if present
         if (object) {
             objectLines = "\n" + formatObject(object);
         }
@@ -250,19 +155,10 @@ const initializeLogger = () => {
         return `${timeStr} ${levelColor}${levelName}${COLORS.reset}: ${message}${objectLines}`;
     };
 
-    /**
-     * Formats log message in JSON style
-     * @private
-     * @function formatJson
-     * @param {string} level - Log level
-     * @param {Array} args - Log arguments
-     * @returns {string} JSON-formatted log string
-     */
     const formatJson = (level, args) => {
         let message = "";
         const extraFields = [];
 
-        // Process arguments
         for (const arg of args) {
             if (typeof arg === "object" && arg !== null && !(arg instanceof Error)) {
                 for (const [key, value] of Object.entries(arg)) {
@@ -286,13 +182,6 @@ const initializeLogger = () => {
         return `{${fields.join(",")}}`;
     };
 
-    /**
-     * Core logging function with level filtering
-     * @private
-     * @function log
-     * @param {string} level - Log level
-     * @param {...*} args - Arguments to log
-     */
     const log = (level, ...args) => {
         const levelNumber = LEVEL_NUMBERS[level];
         if (levelNumber === undefined || levelNumber < currentLevelNumber) return;
@@ -302,10 +191,6 @@ const initializeLogger = () => {
         console.log(logMessage);
     };
 
-    /**
-     * Logger instance with all log level methods
-     * @type {Object}
-     */
     const logger = {
         fatal: (...args) => log("fatal", ...args),
         error: (...args) => log("error", ...args),
@@ -314,12 +199,6 @@ const initializeLogger = () => {
         debug: (...args) => log("debug", ...args),
         trace: (...args) => log("trace", ...args),
 
-        /**
-         * Creates a child logger with context bindings
-         * @method child
-         * @param {Object} bindings - Context bindings for all log messages
-         * @returns {Object} Child logger instance
-         */
         child: (bindings) => {
             const childLogger = {
                 fatal: (...args) => log("fatal", bindings, ...args),
@@ -340,12 +219,6 @@ const initializeLogger = () => {
             return childLogger;
         },
 
-        /**
-         * Checks if a log level is enabled
-         * @method isLevelEnabled
-         * @param {string} level - Log level to check
-         * @returns {boolean} True if level is enabled
-         */
         isLevelEnabled: (level) => {
             const levelKey = level.toLowerCase();
             const levelNum = LEVEL_NUMBERS[levelKey];
@@ -359,34 +232,19 @@ const initializeLogger = () => {
     return logger;
 };
 
-// Initialize global logger
 const logger = initializeLogger();
 
-/**
- * Initializes bot configuration from environment variables
- * @private
- * @function initializeConfig
- * @returns {Object} Configuration object
- *
- * @configurationSources
- * 1. Environment variables (primary)
- * 2. Default values (fallback)
- * 3. Auto-generation (pairing codes)
- */
 const initializeConfig = () => {
     const ownersEnv = (process.env.OWNERS || "").trim();
     let owners = [];
 
-    // Parse owners from environment
     if (ownersEnv) {
         if (ownersEnv.includes(",")) {
-            // Comma-separated format
             owners = ownersEnv
                 .split(",")
                 .map((o) => o.trim())
                 .filter(Boolean);
         } else if (ownersEnv.startsWith("[")) {
-            // JSON array format
             try {
                 const parsed = JSON.parse(ownersEnv);
                 if (Array.isArray(parsed)) {
@@ -396,28 +254,22 @@ const initializeConfig = () => {
                 logger.warn("Invalid OWNERS format, use comma-separated values");
             }
         } else {
-            // Single owner format
             owners = [ownersEnv];
         }
     }
 
-    /**
-     * Bot configuration object
-     * @type {Object}
-     */
     const config = {
         owner: owners,
         pairingNumber: (process.env.PAIRING_NUMBER || "").trim(),
         pairingCode: (process.env.PAIRING_CODE || "").trim().toUpperCase() || generatePairingCode(),
-        watermark: process.env.WATERMARK || "Liora",
-        author: process.env.AUTHOR || "Naruya Izumi",
-        stickpack: process.env.STICKPACK || "Liora",
-        stickauth: process.env.STICKAUTH || "© Naruya Izumi",
+        watermark: process.env.WATERMARK || "Luoyisse",
+        author: process.env.AUTHOR || "RyharDev",
+        stickpack: process.env.STICKPACK || "Luoyisse",
+        stickauth: process.env.STICKAUTH || "© RyharDev",
         thumbnailUrl: sanitizeUrl(process.env.THUMBNAIL_URL),
         self: parseBoolean(process.env.SELF, false),
     };
 
-    // Validate pairing code format
     if (config.pairingCode.length !== 8 || !/^[A-Z0-9]{8}$/.test(config.pairingCode)) {
         logger.warn("Invalid PAIRING_CODE format, generating new one");
         config.pairingCode = generatePairingCode();
@@ -426,32 +278,15 @@ const initializeConfig = () => {
     return config;
 };
 
-// Set global configuration
 global.config = initializeConfig();
 
-/**
- * Global timestamp tracking
- * @global
- * @property {Object} timestamp - Startup timestamp
- */
 global.timestamp = { start: new Date() };
 
-/**
- * Sends reaction indicators to show loading/processing state
- * @global
- * @async
- * @function loading
- * @param {Object} m - Message object
- * @param {Object} sock - Connection object
- * @param {boolean} back - Whether to remove reaction (done processing)
- * @returns {Promise<void>}
- */
 global.loading = async (m, sock, back = false) => {
     if (!sock || !m || !m.chat || !m.key) return;
 
     try {
         if (back) {
-            // Remove reaction (processing finished)
             await sock.sendMessage(m.chat, {
                 react: {
                     text: '',
@@ -459,7 +294,6 @@ global.loading = async (m, sock, back = false) => {
                 }
             });
         } else {
-            // Add loading reaction (processing started)
             await sock.sendMessage(m.chat, {
                 react: {
                     text: '🍥',
@@ -472,11 +306,6 @@ global.loading = async (m, sock, back = false) => {
     }
 };
 
-/**
- * Failure message configurations for different error types
- * @private
- * @constant {Object}
- */
 const FAILURE_MESSAGES = {
     owner: {
         title: "[ACCESS DENIED]",
@@ -504,16 +333,6 @@ const FAILURE_MESSAGES = {
     },
 };
 
-/**
- * Global failure handler for permission errors
- * @global
- * @async
- * @function dfail
- * @param {string} type - Failure type (owner, group, admin, botAdmin, restrict, self)
- * @param {Object} m - Message object
- * @param {Object} sock - Connection object
- * @returns {Promise<void>}
- */
 global.dfail = async (type, m, sock) => {
     if (!type || !m || !sock || !m.chat) return;
 
@@ -523,7 +342,6 @@ global.dfail = async (type, m, sock) => {
     const messageText = `\`\`\`\n${failureConfig.title}\n${failureConfig.body}\n\`\`\``;
 
     try {
-        // Send with rich preview if thumbnail available
         await sock.sendMessage(
             m.chat,
             {
@@ -541,7 +359,6 @@ global.dfail = async (type, m, sock) => {
             { quoted: m }
         );
     } catch {
-        // Fallback to simple message
         await sock.sendMessage(m.chat, { text: messageText }, { quoted: m });
     }
 };

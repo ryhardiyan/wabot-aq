@@ -1,12 +1,3 @@
-/**
- * @file Message serialization and prototype extension
- * @module core/message
- * @description Extends WhatsApp WebMessageInfo prototype with utility methods
- * and properties for enhanced message handling in Liora bot.
- * @license Apache-2.0
- * @author Naruya Izumi
- */
-
 import { smsg } from "./smsg.js";
 import { proto, areJidsSameUser, extractMessageContent } from "@whiskeysockets/baileys";
 
@@ -345,7 +336,6 @@ export function serialize() {
                         const parsed = JSON.parse(msg.nativeFlowResponseMessage.paramsJson);
                         if (parsed?.id) return String(parsed.id);
                     } catch {
-                        // Silent fail
                     }
                 }
 
