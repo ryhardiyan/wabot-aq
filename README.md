@@ -419,7 +419,7 @@ INFO: Plugins loaded
 ```bash
 sudo npm install -g pm2
 
-pm2 start src/main.js --name liora-bot
+pm2 start src/main.js --name luoyisse-bot
 pm2 save
 pm2 startup
 ```
@@ -428,8 +428,8 @@ Ikuti perintah `pm2 startup` yang muncul, lalu:
 
 ```bash
 pm2 status
-pm2 logs liora-bot
-pm2 restart liora-bot
+pm2 logs luoyisse-bot
+pm2 restart luoyisse-bot
 ```
 
 ### 8️⃣ Opsional: Systemd Service
@@ -437,7 +437,7 @@ pm2 restart liora-bot
 Buat file service:
 
 ```bash
-sudo nano /etc/systemd/system/liora-bot.service
+sudo nano /etc/systemd/system/luoyisse-bot.service
 ```
 
 Isi:
@@ -464,9 +464,9 @@ Aktifkan:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable liora-bot
-sudo systemctl start liora-bot
-sudo systemctl status liora-bot
+sudo systemctl enable luoyisse-bot
+sudo systemctl start luoyisse-bot
+sudo systemctl status luoyisse-bot
 ```
 
 ---
@@ -525,7 +525,7 @@ Gunakan **PM2**:
 
 ```powershell
 npm install -g pm2
-pm2 start src/main.js --name liora-bot
+pm2 start src/main.js --name luoyisse-bot
 pm2 save
 ```
 
@@ -600,11 +600,11 @@ node src/main.js
 ### Mode PM2
 
 ```bash
-pm2 start src/main.js --name liora-bot
-pm2 logs liora-bot
-pm2 restart liora-bot
-pm2 stop liora-bot
-pm2 delete liora-bot
+pm2 start src/main.js --name luoyisse-bot
+pm2 logs luoyisse-bot
+pm2 restart luoyisse-bot
+pm2 stop luoyisse-bot
+pm2 delete luoyisse-bot
 ```
 
 ### Cek Status
@@ -616,7 +616,7 @@ pm2 status
 ### Lihat Log
 
 ```bash
-pm2 logs liora-bot --lines 100
+pm2 logs luoyisse-bot --lines 100
 ```
 
 ---
@@ -812,7 +812,7 @@ GITHUB_BRANCH=main
 Perilaku:
 
 - `git add -A`
-- Database JSON di `src/database/` tetap dipaksa ikut
+- `.env` dan database JSON di `src/database/` tidak pernah ikut di-commit (otomatis di-untrack)
 - Commit otomatis dengan pesan waktu
 - Push ke branch `main`
 - Kalau remote sudah berubah, otomatis `fetch` + `rebase` lalu push ulang
@@ -954,14 +954,14 @@ sudo ss -tulpn | grep node
 ### 🔍 Cek Log PM2
 
 ```bash
-pm2 logs liora-bot --lines 200
+pm2 logs luoyisse-bot --lines 200
 ```
 
 ### 🔄 Regenerate Google Token
 
 ```bash
 node scripts/google-refresh-token.mjs --write-env
-pm2 restart liora-bot
+pm2 restart luoyisse-bot
 ```
 
 > [!IMPORTANT]
@@ -976,14 +976,14 @@ cd ~/wabot-aq
 
 git pull origin main
 npm install
-pm2 restart liora-bot
+pm2 restart luoyisse-bot
 ```
 
 Jika ada perubahan dependency:
 
 ```bash
 npm ci
-pm2 restart liora-bot
+pm2 restart luoyisse-bot
 ```
 
 > [!CAUTION]

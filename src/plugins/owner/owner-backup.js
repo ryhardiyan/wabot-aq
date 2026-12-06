@@ -163,23 +163,30 @@ async function pushToGitHub() {
 
     const auth = gitAsEnv(token, username);
     try {
-        const add = await run("git", ["add", "-A"]);
-        if (add.code !== 0) throw new Error(add.stderr || add.stdout || "git add gagal");
-
-        // Pastikan database JSON tetap ikut walau di-ignore.
+        const sensitive = [".env"];
         const dbDir = path.join(ROOT, "src", "database");
         if (fs.existsSync(dbDir)) {
-            const dbFiles = fs
-                .readdirSync(dbDir)
-                .filter((f) => f.endsWith(".json"))
-                .map((f) => path.join("src", "database", f));
-            if (dbFiles.length) {
-                const forceAdd = await run("git", ["add", "-f", ...dbFiles]);
-                if (forceAdd.code !== 0) {
-                    throw new Error(forceAdd.stderr || "git add database gagal");
+            for (const file of fs.readdirSync(dbDir)) {
+                if (file.endsWith(".json")) {
+                    sensitive.push(path.join("src", "database", file));
                 }
             }
         }
+
+        const tracked = await run("git", ["ls-files", "--", ...sensitive]);
+        const trackedFiles = tracked.stdout
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean);
+        if (trackedFiles.length) {
+            const untrack = await run("git", ["rm", "--cached", "--quiet", "--", ...trackedFiles]);
+            if (untrack.code !== 0) {
+                throw new Error(untrack.stderr || "git rm --cached gagal");
+            }
+        }
+
+        const add = await run("git", ["add", "-A"]);
+        if (add.code !== 0) throw new Error(add.stderr || add.stdout || "git add gagal");
 
         const status = await run("git", ["status", "--porcelain"]);
         if (!status.stdout.trim()) {
