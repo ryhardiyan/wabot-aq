@@ -11,17 +11,6 @@ Bot WhatsApp berbasis **Node.js + Baileys**.
 
 ---
 
-## Fitur
-
-- **Downloader** — YouTube, TikTok, X/Twitter, Pinterest, Spotify, MediaFire, Xiaohongshu
-- **Maker** — sticker, audio sticker, brat, QC, card generator
-- **Tools** — fetch URL, read view-once, upload ke URL, HD/upscale, cari judul lagu, Wink
-- **Internet** — Cloudflare, convert config, Perplexity, cek tri, lacak paket, translate, carbon
-- **Stalk** — GitHub, Roblox, TikTok, profil
-- **Group** — buka/tutup grup, add/kick/promote/demote, hidetag, statistik grup
-- **Info** — menu, ping, Enka/Genshin, cek ganda
-- **Owner** — AI agent, backup/push GitHub, file manager, exec/eval, kelola user
-
 ## Kebutuhan
 
 - Node.js **18+**
@@ -76,24 +65,6 @@ hentikan proses lama dulu:
 pkill -f "src/main.js"
 ```
 
-## Perintah
-
-Prefix default: `/` — contoh `/menu`.
-
-| Kategori | Perintah utama |
-|:---|:---|
-| Downloader | `ytmp3` `ytmp4` `play` `tt` `twitter` `pinterest` `spotify` `mediafire` `xhs` |
-| Maker | `sticker` `sa` `brat` `qc` `ccgen` |
-| Tools | `fetch` `rvo` `tourl` `upscale` `whatmusic` `wink` |
-| Internet | `cf` `convert` `pplx` `tricheck` `resi` `translate` `carbon` |
-| Stalk | `ghstalk` `robloxstalk` `ttstalk` `stalk` |
-| Group | `group` `hidetag` `statsgc` |
-| Info | `menu` `ping` `enka` `cekganda` |
-| User | `register` `cekreg` |
-| Owner | `ai` `backup` `push` `server` `userlist` `file` |
-
-`/menu` menampilkan daftar lengkap beserta alias.
-
 ## Sesi & Database
 
 - `src/database/database.json` adalah **sesi login** — jangan dihapus sembarangan.
@@ -103,17 +74,18 @@ Prefix default: `/` — contoh `/menu`.
   ```
 - Hapus file itu **hanya** jika ingin pairing ulang.
 
-## Troubleshooting
+---
 
-| Masalah | Solusi |
-|:---|:---|
-| `500` / `Stream Errored (ack)` | Normal, bot reconnect otomatis |
-| `No matching sessions` / `Bad MAC` | Biasanya echo device sendiri; tidak fatal, log diringkas otomatis |
-| `401 loggedOut` | Sesi dicabut — hapus `database.json`, pairing ulang |
-| `440 connectionReplaced` | Ada instance lain; jalankan satu bot saja |
-| Sticker gagal | Pastikan `ffmpeg` terpasang |
-| Start ditolak `bot.lock` | `pkill -f "src/main.js"` lalu start lagi |
+<div align="center">
 
-## Lisensi
+<a href="https://github.com/ryhardiyan">
+  <img src="https://github.com/ryhardiyan.png" width="110" alt="RyharDev" />
+</a>
 
-Apache-2.0 © [RyharDev](https://github.com/ryhardiyan)
+### <a href="https://github.com/ryhardiyan">RyharDev</a>
+
+**Powered by [RyharDev](https://github.com/ryhardiyan)** · [Baileys 6.7.24](https://github.com/whiskeysockets/Baileys)
+
+Apache-2.0
+
+</div>
