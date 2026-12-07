@@ -114,18 +114,18 @@ export class EventManager {
     }
 
     unregisterHandlers(sock) {
-        if (!this.isInit && sock?.ev) {
+        if (sock?.ev) {
             for (const [event, handler] of this.eventHandlers) {
                 try {
                     sock.ev.off(event, handler);
                 } catch {
                 }
             }
-            this.clear();
         }
+        this.clear();
     }
 
-    async createReloadHandler(connectionOptions, saveCreds) {
+    async createReloadHandler(connectionOptions, saveCreds, authController) {
         const eventManager = this;
         const handlerPath = join(process.cwd(), "src", "handler.js");
 
@@ -144,36 +144,40 @@ export class EventManager {
             if (!handler) return false;
 
             if (restartsock) {
+                const old = global.sock;
+
+                eventManager.unregisterHandlers(old);
+                global.sock = null;
+
                 try {
-                    if (global.sock?.ev) {
-                        for (const [eventName, handler] of eventManager.eventHandlers) {
-                            try {
-                                global.sock.ev.off(eventName, handler);
-                            } catch {
-                            }
-                        }
-                        global.sock.ev.removeAllListeners();
-                    }
+                    old?.ev?.removeAllListeners?.();
+                } catch {
+                }
 
-                    if (global.sock?.ws) {
-                        global.sock.ws.close();
-                    }
-
-                    global.sock = null;
-
-                    await new Promise((resolve) => setTimeout(resolve, 100));
-
-                    if (typeof global.gc === "function") {
-                        global.gc();
+                try {
+                    if (typeof old?.end === "function") {
+                        old.end(undefined);
+                    } else if (typeof old?.ws?.close === "function") {
+                        old.ws.close();
                     }
                 } catch {
+                }
+
+                try {
+                    authController?._beforeReconnect?.();
+                } catch {
+                }
+
+                await new Promise((resolve) => setTimeout(resolve, 100));
+
+                if (typeof global.gc === "function") {
+                    global.gc();
                 }
 
                 global.sock = createSocket(connectionOptions);
                 eventManager.isInit = true;
             }
 
-            eventManager.unregisterHandlers(global.sock);
             eventManager.registerHandlers(global.sock, handler, saveCreds);
 
             eventManager.isInit = false;
@@ -182,115 +186,137 @@ export class EventManager {
     }
 }
 
-export async function handleDisconnect({ lastDisconnect, isNewLogin, connection, qr }) {
-    global.__reconnect ??= {
-        attempts: 0,
-        lastAt: 0,
-        cooldownUntil: 0,
-        inflight: false,
-        timer: null,
-        keepAliveTimer: null,
-    };
+const reconnectBaseDelay = (reason) => {
+    switch (reason) {
+        case DisconnectReason.restartRequired:
+            return 2_000;
+        case DisconnectReason.connectionClosed:
+            return 3_000;
+        case DisconnectReason.connectionLost:
+        case DisconnectReason.timedOut:
+            return 5_000;
+        case DisconnectReason.badSession:
+            return 5_000;
+        case DisconnectReason.multideviceMismatch:
+            return 5_000;
+        case DisconnectReason.unavailableService:
+            return 15_000;
+        case DisconnectReason.connectionReplaced:
+            // Another client/instance is using this session. Do not fight it.
+            return 20_000;
+        default:
+            return 3_000;
+    }
+};
 
-    const backoff = (baseMs, factor = 1.8, maxMs = 60_000) => {
-        const n = Math.max(0, global.__reconnect.attempts - 1);
-        const raw = Math.min(maxMs, Math.round(baseMs * Math.pow(factor, n)));
-        const jitter = raw * (0.2 + Math.random() * 0.3);
-        return Math.max(500, raw + Math.round((Math.random() < 0.5 ? -1 : 1) * jitter));
-    };
+const makeReconnectState = () => ({
+    attempts: 0,
+    lastAt: 0,
+    cooldownUntil: 0,
+    inflight: false,
+    timer: null,
+    keepAliveTimer: null,
+    connectGuard: null,
+    softResets: 0,
+    lastSoftResetAt: 0,
+    openedAt: 0,
+});
+
+export async function handleDisconnect({ lastDisconnect, isNewLogin, connection, qr }) {
+    // Ignore late events fired by a socket that has already been replaced.
+    // Without this, a dying socket can trigger an endless recreate loop.
+    if (global.sock && this && this !== global.sock) {
+        return;
+    }
+
+    const st = (global.__reconnect ??= makeReconnectState());
+    for (const [key, value] of Object.entries(makeReconnectState())) {
+        st[key] ??= value;
+    }
 
     const statusCode = lastDisconnect?.error?.output?.statusCode;
     const reason = statusCode || 0;
+    const errorMessage = String(lastDisconnect?.error?.message || "");
 
     const startKeepAlive = () => {
-        if (global.__reconnect.keepAliveTimer) return;
-        global.__reconnect.keepAliveTimer = setInterval(() => {
+        if (st.keepAliveTimer) return;
+        st.keepAliveTimer = setInterval(() => {
             try {
                 global.timestamp.lastTick = Date.now();
             } catch {
             }
         }, 45_000);
+        st.keepAliveTimer.unref?.();
     };
 
     const stopKeepAlive = () => {
-        if (global.__reconnect.keepAliveTimer) {
-            clearInterval(global.__reconnect.keepAliveTimer);
-            global.__reconnect.keepAliveTimer = null;
+        if (st.keepAliveTimer) {
+            clearInterval(st.keepAliveTimer);
+            st.keepAliveTimer = null;
         }
     };
 
-    const tryRecover = () => {
-        if (global.__reconnect.inflight) return;
-
-        const now = Date.now();
-
-        if (now < global.__reconnect.cooldownUntil) {
-            const wait = global.__reconnect.cooldownUntil - now;
-            if (!global.__reconnect.timer) {
-                global.__reconnect.timer = setTimeout(() => {
-                    global.__reconnect.timer = null;
-                    tryRecover();
-                }, wait);
-            }
-            return;
+    const clearConnectGuard = () => {
+        if (st.connectGuard) {
+            clearTimeout(st.connectGuard);
+            st.connectGuard = null;
         }
+    };
 
-        let baseDelay = 1_000;
-        let hardStop = false;
-
-        switch (reason) {
-            case DisconnectReason.loggedOut:
-            case DisconnectReason.badSession:
-                hardStop = true;
-                break;
-
-            case DisconnectReason.restartRequired:
-            case DisconnectReason.connectionReplaced:
-                baseDelay = 2_000;
-                break;
-
-            case DisconnectReason.timedOut:
-            case DisconnectReason.connectionLost:
-                baseDelay = 5_000;
-                break;
-
-            case DisconnectReason.multideviceMismatch:
-                baseDelay = 3_000;
-                break;
-
-            default:
-                baseDelay = 2_000;
-        }
-
-        if (hardStop) {
-            global.__reconnect.attempts = 0;
-            global.__reconnect.cooldownUntil = 0;
-            stopKeepAlive();
-            global.logger?.error("Connection terminated - manual intervention required");
-            return;
-        }
-
-        const delay = backoff(baseDelay);
-
-        if (global.__reconnect.attempts >= 6) {
-            global.__reconnect.cooldownUntil = Date.now() + 5 * 60_000;
-            global.__reconnect.attempts = 0;
-            global.logger?.warn("Max reconnect attempts reached - cooling down for 5 minutes");
-            return;
-        }
-
-        global.__reconnect.inflight = true;
-        global.__reconnect.timer = setTimeout(async () => {
-            global.__reconnect.timer = null;
+    // If the freshly created socket never reaches "open" and never fires
+    // "close" (can happen on a tiny VPS / flaky network), force another try.
+    const armConnectGuard = () => {
+        clearConnectGuard();
+        st.connectGuard = setTimeout(() => {
+            st.connectGuard = null;
+            let open = false;
             try {
-                await new Promise((r) => setTimeout(r, 200));
-                await global.reloadHandler(true);
-                global.__reconnect.attempts += 1;
-                global.__reconnect.lastAt = Date.now();
+                open = !!global.sock?.ws?.isOpen;
             } catch {
-                global.__reconnect.attempts += 1;
+            }
+            if (open) return;
+
+            if (st.inflight || st.timer) {
+                armConnectGuard();
+                return;
+            }
+
+            global.logger?.warn("Socket belum terbuka setelah reconnect - mencoba lagi");
+            scheduleRecover(DisconnectReason.connectionLost, "connect-guard");
+        }, 90_000);
+    };
+
+    const scheduleRecover = (code, source) => {
+        if (global.__shuttingDown) return;
+        if (st.inflight || st.timer) return;
+
+        st.inflight = true;
+        st.attempts += 1;
+
+        const base = reconnectBaseDelay(code);
+        const exp = Math.min(120_000, Math.round(base * Math.pow(1.7, Math.max(0, st.attempts - 1))));
+        const jitter = Math.round(exp * Math.random() * 0.25);
+        const delay = Math.max(1_000, Math.min(120_000, exp + jitter));
+
+        global.logger?.warn(
+            { statusCode: code || undefined, attempt: st.attempts, delayMs: delay, source },
+            "Menjadwalkan reconnect otomatis"
+        );
+
+        st.timer = setTimeout(async () => {
+            st.timer = null;
+            try {
+                if (typeof global.reloadHandler === "function") {
+                    await global.reloadHandler(true);
+                } else if (typeof global.sock?.ws?.close === "function") {
+                    global.sock.ws.close();
+                }
+                st.lastAt = Date.now();
+            } catch (e) {
+                global.logger?.error({ error: e }, "Reconnect gagal");
             } finally {
-                global.__reconnect.inflight = false;
+                st.inflight = false;
+                armConnectGuard();
             }
         }, delay);
     };
@@ -311,12 +337,18 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection,
             break;
 
         case "open":
-            global.__reconnect.attempts = 0;
-            global.__reconnect.cooldownUntil = 0;
+            st.attempts = 0;
+            st.cooldownUntil = 0;
+            st.inflight = false;
+            st.softResets = 0;
+            st.openedAt = Date.now();
             global.__everConnected = true;
+            global.__needsRepair = false;
+            clearConnectGuard();
             startKeepAlive();
+            global.timestamp.connect = new Date();
             global.logger?.info("Connected successfully!");
-            break;
+            return;
 
         case "close": {
             stopKeepAlive();
@@ -340,27 +372,63 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection,
         }
     }
 
-    if (lastDisconnect?.error) {
-        if (reason === DisconnectReason.loggedOut || reason === DisconnectReason.badSession) {
-            global.logger?.error("Session invalid - please re-authenticate");
-        } else {
-            tryRecover();
+    if (!lastDisconnect?.error) {
+        if (connection === "close") scheduleRecover(0, "close-without-error");
+        return;
+    }
+
+    // Only these two mean the credentials themselves are gone. Everything
+    // else (including 500/"ack" which Baileys maps from any unknown stream
+    // error) is recoverable without re-pairing.
+    const isLoggedOut = reason === DisconnectReason.loggedOut;
+    const isForbidden = reason === DisconnectReason.forbidden;
+
+    if (isLoggedOut || isForbidden) {
+        st.attempts = 0;
+        st.cooldownUntil = 0;
+        clearConnectGuard();
+        stopKeepAlive();
+        global.__needsRepair = true;
+        global.logger?.error(
+            { statusCode: reason },
+            isForbidden
+                ? "Akun diblokir/dilarang WhatsApp (403) - reconnect otomatis dihentikan"
+                : "Sesi tidak valid (401 loggedOut) - perlu pairing ulang"
+        );
+        return;
+    }
+
+    const sessionLooksCorrupt =
+        reason === DisconnectReason.badSession ||
+        /ack|bad mac|bad session|stream errored/i.test(errorMessage);
+
+    if (sessionLooksCorrupt && this?.authState?.creds?.registered) {
+        const now = Date.now();
+        const sinceReset = now - (st.lastSoftResetAt || 0);
+
+        if (st.attempts >= 1 && st.softResets < 5 && sinceReset > 60_000) {
+            st.softResets += 1;
+            st.lastSoftResetAt = now;
+
+            try {
+                const removed = global.__authController?._resetSignalKeys?.();
+                global.logger?.warn(
+                    { removed, softReset: st.softResets },
+                    "Signal session korup - key di-reset, akun tetap login (tanpa pairing ulang)"
+                );
+            } catch (e) {
+                global.logger?.error({ error: e }, "Gagal reset signal key");
+            }
         }
     }
 
+    scheduleRecover(reason, sessionLooksCorrupt ? "bad-session" : "disconnect");
     global.timestamp.connect = new Date();
 }
 
 export function cleanupReconnect() {
     if (!global.__reconnect) {
-        global.__reconnect = {
-            attempts: 0,
-            lastAt: 0,
-            cooldownUntil: 0,
-            inflight: false,
-            timer: null,
-            keepAliveTimer: null,
-        };
+        global.__reconnect = makeReconnectState();
         return;
     }
 
@@ -369,15 +437,17 @@ export function cleanupReconnect() {
         global.__reconnect.timer = null;
     }
 
+    if (global.__reconnect.connectGuard) {
+        clearTimeout(global.__reconnect.connectGuard);
+        global.__reconnect.connectGuard = null;
+    }
+
     if (global.__reconnect.keepAliveTimer) {
         clearInterval(global.__reconnect.keepAliveTimer);
         global.__reconnect.keepAliveTimer = null;
     }
 
-    global.__reconnect.attempts = 0;
-    global.__reconnect.cooldownUntil = 0;
-    global.__reconnect.inflight = false;
-    global.__reconnect.lastAt = 0;
+    Object.assign(global.__reconnect, makeReconnectState());
 }
 
 export async function reloadSinglePlugin(filepath, pluginFolder) {

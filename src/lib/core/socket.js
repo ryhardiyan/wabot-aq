@@ -56,9 +56,10 @@ class MessageQueue {
     }
 }
 
-const messageQueue = new MessageQueue();
-
 export function createSocket(connectionOptions) {
+    // One queue per socket: tasks queued by an old (closed) socket must not
+    // keep running against a stale connection after a reconnect.
+    const messageQueue = new MessageQueue();
     const sock = makeWASocket(connectionOptions);
 
     bind(sock);

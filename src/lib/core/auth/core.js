@@ -82,6 +82,31 @@ export class JsonAuthDatabase {
         this.save();
     }
 
+    /**
+     * Remove only the given key types (eg. "session", "pre-key").
+     * Used to recover from corrupted Signal sessions without forcing a re-pair.
+     */
+    removeKeys(types = []) {
+        if (!Array.isArray(types) || types.length === 0) return 0;
+
+        const prefixes = types.map((type) => `${type}-`);
+        let removed = 0;
+
+        for (const key of Object.keys(this.data.keys)) {
+            if (prefixes.some((prefix) => key.startsWith(prefix))) {
+                delete this.data.keys[key];
+                removed++;
+            }
+        }
+
+        if (removed > 0) this.save();
+        return removed;
+    }
+
+    countKeys() {
+        return Object.keys(this.data.keys).length;
+    }
+
     flush() {
         if (this.saveTimer) {
             clearTimeout(this.saveTimer);

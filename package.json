@@ -12,7 +12,9 @@
         "node": ">=18.0.0"
     },
     "scripts": {
-        "start": "node src/main.js"
+        "start": "node src/main.js",
+        "start:prod": "bash scripts/run-forever.sh",
+        "pm2": "pm2 start ecosystem.config.cjs"
     },
     "dependencies": {
         "@napi-rs/canvas": "^1.0.0",

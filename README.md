@@ -597,15 +597,35 @@ npm start
 node src/main.js
 ```
 
-### Mode PM2
+### Mode PM2 (disarankan untuk 24/7)
 
 ```bash
-pm2 start src/main.js --name luoyisse-bot
+pm2 start ecosystem.config.cjs
 pm2 logs luoyisse-bot
 pm2 restart luoyisse-bot
 pm2 stop luoyisse-bot
 pm2 delete luoyisse-bot
+pm2 save && pm2 startup   # agar otomatis hidup lagi setelah VPS reboot
 ```
+
+`ecosystem.config.cjs` sudah mengatur:
+
+- `--max-old-space-size=448` supaya tidak OOM di RAM 1 GB
+- `max_memory_restart` 600 MB
+- restart otomatis dengan backoff kalau proses mati
+
+### Mode Supervisor Tanpa PM2
+
+Kalau PM2 tidak mau dipasang, pakai loop supervisor bawaan:
+
+```bash
+npm run start:prod
+# atau
+bash scripts/run-forever.sh
+```
+
+Script ini menjalankan ulang bot otomatis setiap kali proses berhenti, dengan heap
+dibatasi lewat `NODE_HEAP_MB` (default 448 MB).
 
 ### Cek Status
 
@@ -917,6 +937,65 @@ npm start
 
 ---
 
+## 🔁 Stabilitas & Reconnect 24/7
+
+### Kenapa dulu bot disconnect lalu minta pairing ulang?
+
+Log seperti ini:
+
+```text
+WARN: Connection closed
+    statusCode : 500
+    error : Stream Errored (ack)
+ERROR: Session invalid - please re-authenticate
+```
+
+Bukan berarti sesi benar-benar mati. Baileys memetakan **semua** `stream:error`
+yang tidak membawa `code` (termasuk `<ack class="status" type="text">`) menjadi
+`DisconnectReason.badSession` (`500`). Kode lama memperlakukan `500` sama seperti
+`401 loggedOut`, yaitu berhenti total dan meminta pairing ulang. Padahal `ack`
+adalah gangguan stream sementara dari server WhatsApp.
+
+### Perbaikan yang sekarang dipakai
+
+| Masalah lama | Perbaikan |
+|:---|:---|
+| `500` / `ack` dianggap sesi mati | `500` sekarang **reconnect otomatis**, akun tetap login |
+| Signal session korup bikin `ack` berulang | Key `pre-key`/`session`/`sender-key` di-reset saat sesi terdeteksi korup, **creds tetap disimpan** (tanpa pairing ulang) |
+| Setelah 6 percobaan berhenti permanen | Backoff eksponensial sampai 120 detik, **tidak pernah menyerah** |
+| Cache signal key basi setelah reconnect | Cache dibersihkan setiap socket baru dibuat |
+| Dua proses memakai `database.json` yang sama (`440`/`ack`) | `bot.lock` mencegah instance kedua start |
+| Event `close` dari socket lama memicu loop | Event dari socket usang diabaikan |
+| Reconnect menggantung (socket tidak pernah `open`) | Connect-guard 90 detik memaksa percobaan ulang |
+| `unhandledRejection` mematikan proses | Hanya dicatat, bot tetap jalan |
+| Queue pesan lama ikut terbawa ke socket baru | Queue dibuat per-socket |
+
+Pairing ulang **hanya** diperlukan kalau muncul:
+
+- `401 loggedOut` — sesi di-logout dari HP / kredensial dicabut
+- `403 forbidden` — akun diblokir WhatsApp
+- `database.json` rusak atau terhapus
+
+### Rekomendasi hosting (VPS 1 vCPU / 1 GB)
+
+```bash
+# Tambah swap 1 GB agar tidak OOM saat ffmpeg/canvas bekerja
+sudo fallocate -l 1G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+- Jalankan **satu instance saja** (`npm run start:prod` atau PM2). Jangan start
+  dua kali di terminal berbeda — `440 connectionReplaced` dan `ack` akan muncul.
+- Backdate/backup `src/database/database.json` secara berkala; file ini adalah
+  sesi login, bukan sekadar cache.
+- Set `BAILEYS_LOG_LEVEL=error` (sudah default di `.env`) agar log tidak membanjiri
+  disk di VPS kecil.
+
+---
+
 ## 🩺 Troubleshooting
 
 <div align="center">
@@ -927,7 +1006,9 @@ npm start
 | `405 Connection Failure` | Versi WhatsApp Web kedaluwarsa | Update bot; bot memakai versi live |
 | `408` / `Connection closed` | Koneksi terputus sementara | Normal, bot reconnect otomatis |
 | `428` setelah pairing | Server meminta restart koneksi | Tunggu reconnect / restart bot |
-| `401 loggedOut` | Sesi tidak valid | Hapus `database.json`, pairing ulang |
+| `500` / `Stream Errored (ack)` | Gangguan stream sementara, bukan sesi mati | Bot reconnect otomatis; tidak perlu pairing ulang |
+| `440 connectionReplaced` | Ada instance/proses lain memakai sesi sama | Pastikan hanya satu bot berjalan (`ps aux \| grep node`) |
+| `401 loggedOut` | Sesuai di-logout dari HP | Hapus `database.json`, pairing ulang |
 | Pairing code tidak muncul | Nomor salah / sesi sudah registered | Cek `PAIRING_NUMBER`, hapus sesi |
 | `ffmpeg: not found` | FFmpeg belum terpasang | `sudo apt install ffmpeg` |
 | Sticker gagal | FFmpeg / WebP bermasalah | Cek `ffmpeg -version`, rebuild |

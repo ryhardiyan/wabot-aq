@@ -10,6 +10,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import {
+    closeSync,
+    mkdirSync,
+    openSync,
+    readFileSync,
+    unlinkSync,
+    writeFileSync,
+} from "node:fs";
+import {
     loadPlugins,
     EventManager,
     cleanupReconnect,
@@ -23,6 +31,78 @@ const getPairCode = () => global.config.pairingCode;
 
 let auth = null;
 let isDown = false;
+
+// ---------------------------------------------------------------------------
+// Single-instance lock
+// Two processes sharing src/database/database.json will fight over the same
+// WhatsApp session (440 connectionReplaced / "ack" stream errors) and can
+// corrupt the creds file. Refuse to start a second copy.
+// ---------------------------------------------------------------------------
+const LOCK_PATH = join(process.cwd(), "src", "database", "bot.lock");
+let lockHeld = false;
+
+const isPidAlive = (pid) => {
+    if (!pid) return false;
+    if (pid === process.pid) return true;
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (e) {
+        return e?.code === "EPERM";
+    }
+};
+
+const acquireInstanceLock = () => {
+    try {
+        mkdirSync(dirname(LOCK_PATH), { recursive: true });
+    } catch {
+    }
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const fd = openSync(LOCK_PATH, "wx");
+            writeFileSync(fd, JSON.stringify({ pid: process.pid, startedAt: Date.now() }));
+            closeSync(fd);
+            lockHeld = true;
+            return true;
+        } catch (e) {
+            if (e?.code !== "EEXIST") {
+                global.logger?.warn({ error: e }, "Tidak bisa membuat lock file");
+                return true;
+            }
+
+            let info = null;
+            try {
+                info = JSON.parse(readFileSync(LOCK_PATH, "utf-8"));
+            } catch {
+            }
+
+            if (info?.pid && isPidAlive(info.pid)) {
+                global.logger?.fatal(
+                    { pid: info.pid },
+                    "Instance bot lain masih berjalan dengan sesi yang sama - hentikan dulu sebelum start"
+                );
+                return false;
+            }
+
+            try {
+                unlinkSync(LOCK_PATH);
+            } catch {
+            }
+        }
+    }
+
+    return true;
+};
+
+const releaseInstanceLock = () => {
+    if (!lockHeld) return;
+    try {
+        unlinkSync(LOCK_PATH);
+    } catch {
+    }
+    lockHeld = false;
+};
 
 const logger = () => {
     const LVL = {
@@ -232,7 +312,12 @@ async function pair(sock) {
 }
 
 async function startBot() {
+    if (!acquireInstanceLock()) {
+        process.exit(0);
+    }
+
     auth = useSQLiteAuthState();
+    global.__authController = auth;
     const { state, saveCreds } = auth;
 
     const v = await resolveWaVersion();
@@ -285,7 +370,7 @@ async function startBot() {
         });
     }
 
-    global.reloadHandler = await evt.createReloadHandler(opt, saveCreds);
+    global.reloadHandler = await evt.createReloadHandler(opt, saveCreds, auth);
 
     global.pluginFolder = plugDir;
 
@@ -305,22 +390,25 @@ async function startBot() {
 async function shutdown(sig) {
     if (isDown) return;
     isDown = true;
+    global.__shuttingDown = true;
 
     global.logger.info(`Shutdown (${sig})...`);
 
     try {
-        if (!global.__reconnect) {
-            global.__reconnect = {
-                attempts: 0,
-                lastAt: 0,
-                cooldownUntil: 0,
-                inflight: false,
-                timer: null,
-                keepAliveTimer: null,
-            };
-        }
-
         cleanupReconnect();
+
+        try {
+            const sock = global.sock;
+            if (typeof sock?.end === "function") {
+                await Promise.race([
+                    sock.end(undefined),
+                    new Promise((resolve) => setTimeout(resolve, 3000)),
+                ]);
+            } else if (typeof sock?.ws?.close === "function") {
+                sock.ws.close();
+            }
+        } catch {
+        }
 
         if (auth && typeof auth._dispose === "function") {
             try {
@@ -337,11 +425,15 @@ async function shutdown(sig) {
             }
         }
 
+        releaseInstanceLock();
         global.logger.info("Shutdown ok");
     } catch (e) {
+        releaseInstanceLock();
         global.logger.error({ error: e }, "Shutdown error");
     }
 }
+
+process.on("exit", releaseInstanceLock);
 
 process.on("SIGTERM", async () => {
     await shutdown("SIGTERM");
@@ -353,16 +445,52 @@ process.on("SIGINT", async () => {
     process.exit(0);
 });
 
+let uncaughtCount = 0;
+let uncaughtWindowStart = 0;
+const MAX_UNCAUGHT = 5;
+
 process.on("uncaughtException", async (e) => {
-    global.logger.error({ error: e }, "Uncaught");
-    await shutdown("uncaughtException");
-    process.exit(1);
+    const now = Date.now();
+    if (now - uncaughtWindowStart > 60_000) {
+        uncaughtWindowStart = now;
+        uncaughtCount = 0;
+    }
+    uncaughtCount++;
+
+    global.logger.error({ error: e }, "Uncaught exception");
+
+    // A single unexpected throw should not take the bot offline forever.
+    // Only give up if it keeps happening (likely a broken state).
+    if (uncaughtCount >= MAX_UNCAUGHT) {
+        global.logger.error("Terlalu banyak uncaught exception berturut-turut - keluar");
+        await shutdown("uncaughtException");
+        process.exit(1);
+    }
+
+    try {
+        if (!global.sock?.ws?.isOpen && typeof global.reloadHandler === "function") {
+            if (!global.__reconnect) {
+                global.__reconnect = {
+                    attempts: 0,
+                    lastAt: 0,
+                    cooldownUntil: 0,
+                    inflight: false,
+                    timer: null,
+                    keepAliveTimer: null,
+                };
+            }
+            global.__reconnect.inflight = false;
+            global.__reconnect.timer = null;
+            await global.reloadHandler(true);
+        }
+    } catch {
+    }
 });
 
-process.on("unhandledRejection", async (e) => {
-    global.logger.error({ error: e }, "Unhandled");
-    await shutdown("unhandledRejection");
-    process.exit(1);
+process.on("unhandledRejection", (e) => {
+    // Plugin / network promises reject all the time; exiting here would make
+    // the bot die in the middle of the night. Just log it.
+    global.logger.error({ error: e }, "Unhandled rejection");
 });
 
 startBot().catch(async (e) => {
