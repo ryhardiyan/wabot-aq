@@ -26,6 +26,69 @@ import {
 } from "#core/connection.js";
 import { createSocket } from "#core/socket.js";
 
+// ---------------------------------------------------------------------------
+// Decryption-noise filter
+// WhatsApp can send messages that our device cannot decrypt (echoes from
+// another device on the same account, stale pairwise sessions after the LID
+// migration, etc). Baileys/libsignal log every single one, and they are not
+// actionable. Suppress the per-message spam and report a periodic summary.
+// ---------------------------------------------------------------------------
+const DECRYPT_NOISE = [
+    "failed to decrypt message",
+    "Failed to decrypt message with any known session",
+    "No matching sessions found for message",
+    "Session error:",
+    "Bad MAC",
+    "MessageCounterError",
+    "Key used already or never created",
+    "Invalid PreKey ID",
+    "Invalid Signed PreKey ID",
+];
+
+const isDecryptNoise = (text) =>
+    typeof text === "string" && DECRYPT_NOISE.some((needle) => text.includes(needle));
+
+let suppressedDecryptMsgs = 0;
+
+const originalConsoleError = console.error.bind(console);
+console.error = (...args) => {
+    let text = "";
+    try {
+        text = args
+            .map((arg) => {
+                if (typeof arg === "string") return arg;
+                if (arg instanceof Error) return `${arg.message}\n${arg.stack || ""}`;
+                if (arg && typeof arg === "object") {
+                    try {
+                        return JSON.stringify(arg);
+                    } catch {
+                        return "";
+                    }
+                }
+                return String(arg);
+            })
+            .join(" ");
+    } catch {
+        text = "";
+    }
+
+    if (isDecryptNoise(text)) {
+        suppressedDecryptMsgs++;
+        return;
+    }
+
+    originalConsoleError(...args);
+};
+
+setInterval(() => {
+    if (suppressedDecryptMsgs > 0) {
+        originalConsoleError(
+            `[decrypt] ${suppressedDecryptMsgs} pesan tidak bisa didekripsi dalam 5 menit terakhir (diabaikan)`
+        );
+        suppressedDecryptMsgs = 0;
+    }
+}, 5 * 60_000).unref?.();
+
 const getPairNum = () => global.config.pairingNumber;
 const getPairCode = () => global.config.pairingCode;
 
@@ -49,6 +112,19 @@ const isPidAlive = (pid) => {
         return true;
     } catch (e) {
         return e?.code === "EPERM";
+    }
+};
+
+// Guard against PID reuse: only treat the lock as active if that PID is
+// actually another running copy of this bot.
+const isBotProcess = (pid) => {
+    try {
+        const cmdline = readFileSync(`/proc/${pid}/cmdline`, "utf-8")
+            .replace(/\0/g, " ")
+            .trim();
+        return /main\.js/.test(cmdline);
+    } catch {
+        return false;
     }
 };
 
@@ -77,12 +153,22 @@ const acquireInstanceLock = () => {
             } catch {
             }
 
-            if (info?.pid && isPidAlive(info.pid)) {
-                global.logger?.fatal(
-                    { pid: info.pid },
-                    "Instance bot lain masih berjalan dengan sesi yang sama - hentikan dulu sebelum start"
-                );
-                return false;
+            const active =
+                info?.pid && isPidAlive(info.pid) && isBotProcess(info.pid);
+
+            if (active) {
+                if (process.env.FORCE_START === "true") {
+                    global.logger?.warn(
+                        { pid: info.pid },
+                        "FORCE_START=true - mengabaikan lock instance lain"
+                    );
+                } else {
+                    global.logger?.fatal(
+                        { pid: info.pid, file: LOCK_PATH },
+                        "Instance bot lain masih berjalan dengan sesi yang sama. Hentikan dulu, atau jalankan dengan FORCE_START=true"
+                    );
+                    return false;
+                }
             }
 
             try {

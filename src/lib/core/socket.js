@@ -165,6 +165,11 @@ export function createSocket(connectionOptions) {
         messages.forEach((message) => {
             messageQueue.add(async () => {
                 try {
+                    // Undecryptable message (CIPHERTEXT): Baileys has already
+                    // requested a retry. There is no usable content, so skip it
+                    // instead of feeding a stub into plugins.
+                    if (message.messageStubType === WAMessageStubType.CIPHERTEXT) return;
+
                     if (
                         message.messageStubType &&
                         message.messageStubType !== WAMessageStubType.CIPHERTEXT

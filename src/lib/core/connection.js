@@ -402,22 +402,22 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection,
         reason === DisconnectReason.badSession ||
         /ack|bad mac|bad session|stream errored/i.test(errorMessage);
 
+    // IMPORTANT: only refresh the in-memory cache here. Do NOT wipe stored
+    // session/pre-key material automatically: deleting sessions (especially
+    // pre-keys) is exactly what produces "No matching sessions found" and
+    // "Bad MAC" floods afterwards. The cache refresh is non-destructive and
+    // is enough for the reconnect handshake.
     if (sessionLooksCorrupt && this?.authState?.creds?.registered) {
         const now = Date.now();
-        const sinceReset = now - (st.lastSoftResetAt || 0);
+        const sinceRefresh = now - (st.lastSoftResetAt || 0);
 
-        if (st.attempts >= 1 && st.softResets < 5 && sinceReset > 60_000) {
-            st.softResets += 1;
+        if (sinceRefresh > 60_000) {
             st.lastSoftResetAt = now;
-
             try {
-                const removed = global.__authController?._resetSignalKeys?.();
-                global.logger?.warn(
-                    { removed, softReset: st.softResets },
-                    "Signal session korup - key di-reset, akun tetap login (tanpa pairing ulang)"
-                );
+                global.__authController?._resetSignalKeyCache?.();
+                global.logger?.warn("Cache Signal di-refresh (tanpa menghapus key sesi)");
             } catch (e) {
-                global.logger?.error({ error: e }, "Gagal reset signal key");
+                global.logger?.error({ error: e }, "Gagal refresh cache signal");
             }
         }
     }
