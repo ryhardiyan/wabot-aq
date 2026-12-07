@@ -153,7 +153,17 @@ function gitAsEnv(token, username) {
     };
 }
 
-async function pushToGitHub() {
+function normalizeCommitMessage(input) {
+    const text = String(input || "")
+        // buang karakter kontrol & rapikan spasi/newline
+        .replace(/[\u0000-\u001f\u007f]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    return text.slice(0, 200);
+}
+
+async function pushToGitHub(commitMessage) {
     const token = env("GITHUB_TOKEN");
     if (!token) throw new Error("GITHUB_TOKEN tidak ada di .env");
     const username = env("GITHUB_USERNAME", "ryhardiyan");
@@ -194,6 +204,10 @@ async function pushToGitHub() {
         }
 
         const when = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
+        const message =
+            normalizeCommitMessage(commitMessage) ||
+            `chore: backup from WhatsApp bot (${when} WIB)`;
+
         const commit = await run(
             "git",
             [
@@ -203,7 +217,7 @@ async function pushToGitHub() {
                 `user.email=${email}`,
                 "commit",
                 "-m",
-                `chore: backup from WhatsApp bot (${when} WIB)`,
+                message,
             ],
             { env: auth.env }
         );
@@ -257,12 +271,18 @@ async function pushToGitHub() {
             throw new Error(push.stderr || push.stdout || "git push gagal");
         }
 
-        const hash = await run("git", ["rev-parse", "--short", "HEAD"]);
+        const full = await run("git", ["rev-parse", "HEAD"]);
+        const fullHash = full.stdout.trim();
+        const shortHash = fullHash.slice(0, 7);
+
         return {
             changed: true,
             rebased,
-            hash: hash.stdout.trim(),
+            hash: shortHash,
+            fullHash,
+            commitUrl: `https://github.com/${repoSlug()}/commit/${fullHash}`,
             branch,
+            message,
             url: `https://github.com/${repoSlug()}`,
             output: `${push.stdout}\n${push.stderr}`.trim(),
         };
@@ -273,7 +293,7 @@ async function pushToGitHub() {
 
 // ==================== [ HANDLER ] ====================
 
-let handler = async (m, { sock, command, isOwner }) => {
+let handler = async (m, { sock, command, text, isOwner }) => {
     if (!isOwner) return m.reply("❌ Fitur ini khusus owner.");
 
     if (command === "backup") {
@@ -293,18 +313,25 @@ let handler = async (m, { sock, command, isOwner }) => {
     }
 
     if (command === "push") {
-        await m.reply("🚀 Commit & push ke GitHub...");
+        const custom = normalizeCommitMessage(text);
+        await m.reply(
+            custom
+                ? `🚀 Commit & push ke GitHub...\n📝 Pesan: ${custom}`
+                : "🚀 Commit & push ke GitHub..."
+        );
         try {
-            const result = await pushToGitHub();
+            const result = await pushToGitHub(custom);
             if (!result.changed) {
                 return m.reply("✅ Tidak ada perubahan. Repository sudah up-to-date.");
             }
             await m.reply(
                 `✅ *Push berhasil.*\n\n` +
-                    `├ Commit : ${result.hash}\n` +
+                    `├ Hash   : ${result.hash}\n` +
+                    `├ Pesan  : ${result.message}\n` +
                     `├ Branch : ${result.branch}\n` +
                     `${result.rebased ? "├ Sync   : remote diperbarui (rebase)\n" : ""}` +
-                    `└ Repo   : ${result.url}`
+                    `├ Repo   : ${result.url}\n` +
+                    `└ Commit : ${result.commitUrl}`
             );
         } catch (e) {
             await m.reply(`❌ Push gagal: ${e.message}`);
