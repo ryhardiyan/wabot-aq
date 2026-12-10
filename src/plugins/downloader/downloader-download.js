@@ -19,7 +19,8 @@ import {
     sc,
     sp,
     yt,
-    sf
+    sf,
+    fetchMediaBuffer
 } from "#lib/downloader.js";
 
 let handler = async (m, { sock, args, usedPrefix, command }) => {
@@ -55,30 +56,26 @@ MediaFire
                 const r = await tt(url.url);
                 
                 if (r.type === "video") {
+                    const buffer = await fetchMediaBuffer(r.data, r.headers);
+
                     await sock.sendMessage(m.chat, {
-                        video: { url: r.data },
+                        video: buffer,
                         mimetype: "video/mp4"
                     }, { quoted: m });
                     m.reply(`Merasa terbantu dengan bot ini?\n\nDukung kami untuk terus berkembang dan menjaga server tetap selalu aktif\nhttps://payment.lumiskin.lol\n\nTerimakasih ❤️`)
                 } else if (r.type === "image") {
                     if (!r.data || r.data.length === 0) throw new Error(
                         "No image data found");
-                    
-                    if (r.data.length === 1) {
+
+                    for (const img of r.data) {
+                        const buffer = await fetchMediaBuffer(img, r.headers, {
+                            timeoutMs: 30_000,
+                            maxBytes: 15 * 1024 * 1024
+                        });
+
                         await sock.sendMessage(m.chat, {
-                            image: {
-                                url: r
-                                    .data[0]
-                            }
+                            image: buffer
                         }, { quoted: m });
-                    } else {
-                        const alb = {
-                            album: r.data.map((img, i) => ({
-                                image: { url: img },
-                                caption: `${i + 1}/${r.data.length}`,
-                            })),
-                        };
-                        await sock.client(m.chat, alb, { quoted: m });
                     }
                 }
                 break;

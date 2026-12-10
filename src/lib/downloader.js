@@ -1,3 +1,5 @@
+import { webcrypto } from "node:crypto";
+
 const TT = /(?<!\S)https?:\/\/(www\.)?(vm\.|vt\.|m\.)?tiktok\.com\/[^\s]+(?=\s|$)/gi;
 const IG = /https?:\/\/(www\.)?instagram\.com\/[^\s]+/gi;
 const MF = /(?<!\S)https?:\/\/(www\.)?mediafire\.com\/\S+(?=\s|$)/gi;
@@ -121,6 +123,77 @@ const toAbsolute = (value, base = "") => {
 
 const isHttp = (value) => typeof value === "string" && /^https?:\/\//i.test(value);
 
+// URL halaman TikTok bukan file media. Ini penyebab utama video gagal dikirim:
+// plugin lama sempat memakai URL halaman sebagai "video".
+const isTikTokPage = (value) =>
+    typeof value === "string" &&
+    (/(?:^https?:\/\/(?:www\.|m\.)?tiktok\.com\/@[^/]+\/(?:video|photo)\/\d+)/i.test(value) ||
+        /(?:^https?:\/\/(?:vm|vt)\.tiktok\.com\/)/i.test(value));
+
+const isVideoMedia = (value) => isHttp(value) && !isTikTokPage(value);
+
+const isImageMedia = (value) =>
+    isHttp(value) &&
+    !isTikTokPage(value) &&
+    !/\.(html?|json|txt)(\?|$)/i.test(value);
+
+const readSetCookies = (res) => {
+    const list =
+        typeof res.headers.getSetCookie === "function"
+            ? res.headers.getSetCookie()
+            : res.headers.get("set-cookie")
+              ? [res.headers.get("set-cookie")]
+              : [];
+
+    return list
+        .map((c) => String(c).split(";")[0].trim())
+        .filter(Boolean)
+        .join("; ");
+};
+
+const TIKTOK_HEADERS = {
+    referer: "https://www.tiktok.com/",
+    "user-agent": UA,
+    accept: "*/*",
+};
+
+// Unduh isi media dengan header yang benar (TikTok CDN sering menolak request
+// tanpa cookie/referer). Buffer inilah yang dikirim ke WhatsApp.
+export async function fetchMediaBuffer(url, headers = {}, options = {}) {
+    const timeoutMs = options.timeoutMs || 60_000;
+    const maxBytes = options.maxBytes || 80 * 1024 * 1024;
+
+    if (!isHttp(url)) throw new Error("URL media tidak valid");
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+        const res = await fetch(url, {
+            signal: controller.signal,
+            headers: { ...TIKTOK_HEADERS, ...headers },
+        });
+
+        if (!res.ok) {
+            throw new Error(`Gagal mengunduh media (HTTP ${res.status})`);
+        }
+
+        const length = Number(res.headers.get("content-length") || 0);
+        if (length && length > maxBytes) {
+            throw new Error(
+                `Ukuran media terlalu besar (${(length / 1024 / 1024).toFixed(1)} MB)`
+            );
+        }
+
+        const buffer = Buffer.from(await res.arrayBuffer());
+        if (!buffer.length) throw new Error("Media kosong");
+
+        return buffer;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 const collectUrls = (obj, pattern, out = [], seen = new Set()) => {
     if (!obj || typeof obj !== "object" || seen.has(obj)) return out;
     seen.add(obj);
@@ -162,11 +235,12 @@ async function ttTikwm(url) {
     if (Array.isArray(data.images) && data.images.length) {
         const images = unique(
             data.images.map((i) => toAbsolute(typeof i === "string" ? i : i?.url, base))
-        );
+        ).filter(isImageMedia);
         if (images.length) {
             return {
                 type: "image",
                 data: images,
+                headers: { ...TIKTOK_HEADERS },
                 title: data.title || data.desc || "",
                 author: {
                     username: data.author?.unique_id || "",
@@ -184,11 +258,12 @@ async function ttTikwm(url) {
     }
 
     const video = toAbsolute(data.hdplay || data.play || data.wmplay, base);
-    if (!isHttp(video)) return null;
+    if (!isVideoMedia(video)) return null;
 
     return {
         type: "video",
         data: video,
+        headers: { ...TIKTOK_HEADERS },
         title: data.title || data.desc || "",
         author: {
             username: data.author?.unique_id || "",
@@ -219,7 +294,14 @@ async function ttTiklydown(url) {
     );
 
     if (images.length) {
-        return { type: "image", data: images, title: root.title || "", author: {}, stats: {} };
+        return {
+            type: "image",
+            data: images.filter(isImageMedia),
+            headers: { ...TIKTOK_HEADERS },
+            title: root.title || "",
+            author: {},
+            stats: {},
+        };
     }
 
     const direct = [
@@ -230,17 +312,25 @@ async function ttTiklydown(url) {
         root.play,
     ]
         .map((u) => toAbsolute(u))
-        .find(isHttp);
+        .filter(isVideoMedia)
+        .find(Boolean);
 
     const video =
         direct ||
         collectUrls(root, /\.mp4(\?|$)/i)
             .map((u) => toAbsolute(u))
-            .find(isHttp);
+            .find(isVideoMedia);
 
-    if (!isHttp(video)) return null;
+    if (!isVideoMedia(video)) return null;
 
-    return { type: "video", data: video, title: root.title || "", author: {}, stats: {} };
+    return {
+        type: "video",
+        data: video,
+        headers: { ...TIKTOK_HEADERS },
+        title: root.title || "",
+        author: {},
+        stats: {},
+    };
 }
 
 async function ttSiputzx(url) {
@@ -255,7 +345,7 @@ async function ttSiputzx(url) {
 
     const images = unique(
         collectUrls(root, /\.(jpe?g|png|webp)(\?|$)/i).filter(
-            (u) => !/avatar|profile|thumb/i.test(u)
+            (u) => !/avatar|profile|thumb/i.test(u) && isImageMedia(u)
         )
     );
 
@@ -263,6 +353,7 @@ async function ttSiputzx(url) {
         return {
             type: "image",
             data: images,
+            headers: { ...TIKTOK_HEADERS },
             title: root.title || root.desc || "",
             author: {},
             stats: {},
@@ -271,17 +362,21 @@ async function ttSiputzx(url) {
 
     const direct = [root.play, root.video, root.url, root.download]
         .map((u) => toAbsolute(typeof u === "string" ? u : u?.url))
-        .find(isHttp);
+        .filter(isVideoMedia)
+        .find(Boolean);
 
     const mp4s = unique(collectUrls(root, /\.mp4(\?|$)/i));
     const video =
-        direct || mp4s.find((u) => /nwm|no.?watermark|hd|play/i.test(u)) || mp4s[0];
+        direct ||
+        mp4s.find((u) => /nwm|no.?watermark|hd|play/i.test(u)) ||
+        mp4s.find(isVideoMedia);
 
-    if (!isHttp(video)) return null;
+    if (!isVideoMedia(video)) return null;
 
     return {
         type: "video",
         data: video,
+        headers: { ...TIKTOK_HEADERS },
         title: root.title || root.desc || "",
         author: {},
         stats: {},
@@ -303,62 +398,272 @@ async function ttDouyinWtf(url) {
     );
 
     if (images.length) {
-        return { type: "image", data: images, title: root.desc || "", author: {}, stats: {} };
+        return {
+            type: "image",
+            data: images.filter(isImageMedia),
+            headers: { ...TIKTOK_HEADERS },
+            title: root.desc || "",
+            author: {},
+            stats: {},
+        };
     }
 
     const mp4s = unique(collectUrls(root, /\.mp4(\?|$)/i));
     const video =
-        mp4s.find((u) => /nwm|no.?watermark|hd|play/i.test(u)) || mp4s[0];
+        mp4s.find((u) => /nwm|no.?watermark|hd|play/i.test(u)) ||
+        mp4s.find(isVideoMedia);
 
-    if (!isHttp(video)) return null;
+    if (!isVideoMedia(video)) return null;
 
-    return { type: "video", data: video, title: root.desc || "", author: {}, stats: {} };
+    return {
+        type: "video",
+        data: video,
+        headers: { ...TIKTOK_HEADERS },
+        title: root.desc || "",
+        author: {},
+        stats: {},
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Snaptik: perlu token + challenge verification. Fallback yang cukup kuat.
+// ---------------------------------------------------------------------------
+function evalSnaptikChallenge(o) {
+    switch (o.t) {
+        case "b":
+            return ((o.a ^ o.b) >> o.s) & 255;
+        case "r":
+            return o.n.reduce((f, p) => f + p, 0) * 2 + 1;
+        case "c":
+            return o.w.charCodeAt(o.i) * o.m;
+        case "m":
+            return ((o.a + o.b) % 100) * o.c;
+        case "n":
+            return o.a * o.b + o.b * o.c + o.c * o.a - o.a;
+        default:
+            throw new Error(`Challenge tidak dikenal: ${o.t}`);
+    }
+}
+
+async function snaptikVerify(id, payload) {
+    const raw = Buffer.from(payload, "base64");
+    const digest = await webcrypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(`sn4pt1k_v3r1fy2026:${id}`)
+    );
+    const key = await webcrypto.subtle.importKey(
+        "raw",
+        digest,
+        { name: "AES-CBC" },
+        false,
+        ["decrypt"]
+    );
+    const plain = await webcrypto.subtle.decrypt(
+        { name: "AES-CBC", iv: raw.subarray(0, 16) },
+        key,
+        raw.subarray(16)
+    );
+    const obj = JSON.parse(new TextDecoder().decode(plain));
+    const { _e, _h } = obj;
+
+    delete obj._e;
+    delete obj._h;
+
+    return `${id}:${evalSnaptikChallenge(obj)}:${_e}:${_h}`;
+}
+
+const parseJwtPayload = (url) => {
+    try {
+        const token = new URL(url).searchParams.get("token");
+        if (!token) return null;
+        return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+    } catch {
+        return null;
+    }
+};
+
+async function ttSnaptik(url) {
+    const token = await fetchJson(
+        "https://snaptik.app/api/token",
+        {
+            method: "POST",
+            headers: {
+                origin: "https://snaptik.app",
+                referer: "https://snaptik.app/id3",
+                "x-requested-with": "XMLHttpRequest",
+                "content-type": "application/json",
+            },
+        },
+        15_000
+    );
+
+    if (!token?.id || !token?.p) return null;
+
+    const verify = await snaptikVerify(token.id, token.p);
+
+    const d = await fetchJson(
+        `https://snaptik.app/api/extract?url=${encodeURIComponent(url)}`,
+        {
+            headers: {
+                "x-requested-with": "XMLHttpRequest",
+                "x-verify": verify,
+                referer: "https://snaptik.app/id3",
+            },
+        },
+        20_000
+    );
+
+    const data = d?.data;
+    if (!d?.success || !data) return null;
+
+    const jwt = parseJwtPayload(data.downloadUrl);
+
+    const author = {
+        username: data.author?.username || "",
+        nickname: data.author?.name || data.author?.nickname || "",
+        avatar: toAbsolute(data.author?.avatar),
+    };
+
+    const stats = {
+        like: data.stats?.likeCount || data.stats?.diggCount || 0,
+        comment: data.stats?.commentCount || 0,
+        share: data.stats?.shareCount || 0,
+        views: data.stats?.playCount || 0,
+    };
+
+    const isSlide =
+        data.type === "carousel" ||
+        data.type === "slide" ||
+        (Array.isArray(data.images) && data.images.length > 0);
+
+    if (isSlide) {
+        const images = unique(
+            (jwt?.image_urls || data.images || [])
+                .map((i) =>
+                    toAbsolute(
+                        typeof i === "string" ? i : i?.url || i?.downloadUrl
+                    )
+                )
+                .filter(isImageMedia)
+        );
+
+        if (!images.length) return null;
+
+        return {
+            type: "image",
+            data: images,
+            headers: { ...TIKTOK_HEADERS },
+            title: data.title || "",
+            author,
+            stats,
+        };
+    }
+
+    const hd = parseJwtPayload(data.hdDownloadUrl)?.url;
+    const video = toAbsolute(
+        jwt?.url || hd || (isHttp(data.hdDownloadUrl) ? data.hdDownloadUrl : "")
+    );
+
+    if (!isVideoMedia(video)) return null;
+
+    return {
+        type: "video",
+        data: video,
+        headers: { ...TIKTOK_HEADERS },
+        title: data.title || "",
+        author,
+        stats,
+    };
 }
 
 async function ttNative(url) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
+    const timer = setTimeout(() => controller.abort(), 20_000);
 
     try {
         const res = await fetch(url, {
             redirect: "follow",
             signal: controller.signal,
-            headers: { "user-agent": UA },
+            headers: {
+                "user-agent": UA,
+                accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "accept-language": "id-ID,id;q=0.9,en;q=0.8",
+            },
         });
 
+        if (!res.ok) return null;
+
         const html = await res.text();
-        const match = html.match(
+        const cookies = readSetCookies(res);
+
+        let json = null;
+        const universal = html.match(
             /<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/
         );
-        if (!match) return null;
 
-        let json;
-        try {
-            json = JSON.parse(match[1]);
-        } catch {
-            return null;
+        if (universal) {
+            try {
+                json = JSON.parse(universal[1]);
+            } catch {
+                json = null;
+            }
         }
 
-        const item =
-            json?.__DEFAULT_SCOPE__?.["webapp.reflow.video.detail"]?.itemInfo
-                ?.itemStruct;
+        let item = null;
+        const scope = json?.__DEFAULT_SCOPE__;
+
+        if (scope) {
+            for (const value of Object.values(scope)) {
+                if (value?.itemInfo?.itemStruct) {
+                    item = value.itemInfo.itemStruct;
+                    break;
+                }
+                if (value?.videoDetail?.itemInfo?.itemStruct) {
+                    item = value.videoDetail.itemInfo.itemStruct;
+                    break;
+                }
+            }
+        }
+
+        // Fallback untuk halaman varian "api-data".
+        if (!item) {
+            const apiData = html.match(
+                /<script id="api-data"[^>]*>([\s\S]*?)<\/script>/
+            );
+            if (apiData) {
+                try {
+                    const parsed = JSON.parse(apiData[1]);
+                    item =
+                        parsed?.videoDetail?.itemInfo?.itemStruct ||
+                        parsed?.itemInfo?.itemStruct ||
+                        (parsed?.ItemModule ? Object.values(parsed.ItemModule)[0] : null);
+                } catch {
+                }
+            }
+        }
+
         if (!item) return null;
+
+        const mediaHeaders = cookies
+            ? { ...TIKTOK_HEADERS, cookie: cookies }
+            : { ...TIKTOK_HEADERS };
 
         const images = unique(
             (item.imagePost?.images || [])
                 .map((img) => toAbsolute(img?.imageURL?.urlList?.[0]))
-                .filter(Boolean)
+                .filter(isImageMedia)
         );
 
         if (images.length) {
             return {
                 type: "image",
                 data: images,
+                headers: mediaHeaders,
                 title: item.desc || "",
                 author: {
                     username: item.author?.uniqueId || "",
                     nickname: item.author?.nickname || "",
-                    avatar: toAbsolute(item.author?.avatarThumb),
+                    avatar: toAbsolute(item.author?.avatarLarge || item.author?.avatarThumb),
                 },
                 stats: {
                     like: item.stats?.diggCount || 0,
@@ -375,23 +680,29 @@ async function ttNative(url) {
         if (typeof video.playAddr === "string") candidates.push(video.playAddr);
         if (typeof video.downloadAddr === "string") candidates.push(video.downloadAddr);
 
-        for (const bitrate of video.bitrateInfo || []) {
+        const bitrates = [...(video.bitrateInfo || [])].sort(
+            (a, b) => (b?.Bitrate || 0) - (a?.Bitrate || 0)
+        );
+
+        for (const bitrate of bitrates) {
             for (const u of bitrate?.PlayAddr?.UrlList || []) candidates.push(u);
         }
 
-        const direct = candidates.map((u) => toAbsolute(u)).find(isHttp);
-        const videoUrl = direct || collectUrls(item, /\.mp4(\?|$)/i).map(toAbsolute).find(isHttp);
+        const videoUrl = candidates
+            .map((u) => toAbsolute(u))
+            .find(isVideoMedia);
 
-        if (!isHttp(videoUrl)) return null;
+        if (!isVideoMedia(videoUrl)) return null;
 
         return {
             type: "video",
             data: videoUrl,
+            headers: mediaHeaders,
             title: item.desc || "",
             author: {
                 username: item.author?.uniqueId || "",
                 nickname: item.author?.nickname || "",
-                avatar: toAbsolute(item.author?.avatarThumb),
+                avatar: toAbsolute(item.author?.avatarLarge || item.author?.avatarThumb),
             },
             stats: {
                 like: item.stats?.diggCount || 0,
@@ -430,16 +741,30 @@ async function enrichWithOembed(result, url) {
 }
 
 export const tt = async (url) => {
-    const providers = [ttTikwm, ttTiklydown, ttSiputzx, ttDouyinWtf, ttNative];
+    // Native scrape dulu: paling akurat (judul, author, stats) dan tidak
+    // bergantung pada API pihak ketiga. API hanya cadangan.
+    const providers = [
+        ttNative,
+        ttSnaptik,
+        ttTikwm,
+        ttSiputzx,
+        ttTiklydown,
+        ttDouyinWtf,
+    ];
     let lastError = null;
 
     for (const provider of providers) {
         try {
             const result = await provider(url);
             if (!result) continue;
-            if (result.type === "video" && !isHttp(result.data)) continue;
+            if (result.type === "video" && !isVideoMedia(result.data)) continue;
             if (result.type === "image" && !result.data?.length) continue;
+            if (result.type === "image" && !result.data.every(isImageMedia)) {
+                result.data = result.data.filter(isImageMedia);
+                if (!result.data.length) continue;
+            }
 
+            result.headers = { ...TIKTOK_HEADERS, ...(result.headers || {}) };
             await enrichWithOembed(result, url);
             return result;
         } catch (e) {

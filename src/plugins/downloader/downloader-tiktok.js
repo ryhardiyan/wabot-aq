@@ -5,7 +5,7 @@
  * @author RyharDev (Scraper)
  */
 
-import { tt } from "#lib/downloader.js";
+import { tt, fetchMediaBuffer } from "#lib/downloader.js";
 
 const TT_REGEX = /https?:\/\/(www\.|v[tm]\.)?tiktok\.com\/[\S]+/i;
 
@@ -45,10 +45,14 @@ let handler = async (m, { sock, args, usedPrefix, command }) => {
         }
 
         if (result.type === "video") {
+            // Unduh dulu dengan cookie/referer dari halaman TikTok. Kalau
+            // langsung pakai { url }, CDN sering menolak (403 / bukan video).
+            const buffer = await fetchMediaBuffer(result.data, result.headers);
+
             await sock.sendMessage(
                 m.chat,
                 {
-                    video: { url: result.data },
+                    video: buffer,
                     caption,
                     mimetype: "video/mp4",
                 },
@@ -65,9 +69,14 @@ let handler = async (m, { sock, args, usedPrefix, command }) => {
             await m.reply(`Ditemukan ${images.length} foto. Mengirim gambar...`);
 
             for (const imageUrl of images) {
+                const buffer = await fetchMediaBuffer(imageUrl, result.headers, {
+                    timeoutMs: 30_000,
+                    maxBytes: 15 * 1024 * 1024,
+                });
+
                 await sock.sendMessage(
                     m.chat,
-                    { image: { url: imageUrl }, caption },
+                    { image: buffer, caption },
                     { quoted: m }
                 );
             }
