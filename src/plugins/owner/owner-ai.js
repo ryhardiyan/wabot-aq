@@ -105,7 +105,12 @@ function resolveAIConfig() {
         if (!baseURL || !apiKey) continue;
 
         const models = provider.models || {};
-        const entries = Object.entries(models).filter(([, m]) => m?.modelID || m?.id);
+        // opencode.json memakai format: key map = model id, `name` = nama tampilan.
+        // Sebagian konfigurasi tidak mengisi modelID/id, jadi key map dijadikan fallback.
+        const entries = Object.entries(models).filter(([key, m]) => {
+            if (m?.modelID || m?.id) return true;
+            return Boolean(key) && m && typeof m === "object";
+        });
         if (!entries.length) continue;
 
         const score = ([id, m]) => {
@@ -120,7 +125,7 @@ function resolveAIConfig() {
         const sorted = entries
             .map(([key, m]) => {
                 const info = {
-                    model: m?.modelID || m?.id || `${providerId}/${key}`,
+                    model: m?.modelID || m?.id || key,
                     name: m?.name || key,
                 };
                 return { ...info, key, raw: m, score: score([key, m]) };
